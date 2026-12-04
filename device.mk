@@ -1,8 +1,10 @@
 DEVICE_PATH := device/nothing/Galaga
-LOCAL_PATH := $(call my-dir)
 
 # API
-PRODUCT_SHIPPING_API_LEVEL := 35
+# The build platform is Android 14 (SDK 34) and the stock vendor is SDK 34.
+# A PRODUCT_SHIPPING_API_LEVEL above the platform SDK trips the
+# BOARD_SYSTEMSDK_VERSIONS check in build/make/core/config.mk during lunch.
+PRODUCT_SHIPPING_API_LEVEL := 34
 PRODUCT_TARGET_VNDK_VERSION := 34
 
 # A/B
@@ -73,14 +75,16 @@ PRODUCT_PACKAGES += \
 PRODUCT_ENFORCE_VINTF_MANIFEST := true
 
 # Recovery ramdisk overlay
+# Use DEVICE_PATH, not $(call my-dir): product makefiles are parsed before
+# my-dir is available, which silently expanded to "/recovery/root" in CI.
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/recovery/root/init.recovery.mt6878.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6878.rc \
-    $(LOCAL_PATH)/recovery/root/system/bin/galaga_tee_prep.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_tee_prep.sh \
-    $(LOCAL_PATH)/recovery/root/system/etc/twrp.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags \
-    $(call find-copy-subdir-files,*,$(LOCAL_PATH)/recovery/root/vendor/app,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/app) \
-    $(call find-copy-subdir-files,*,$(LOCAL_PATH)/recovery/root/vendor/bin,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin) \
-    $(call find-copy-subdir-files,*,$(LOCAL_PATH)/recovery/root/vendor/etc,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/etc) \
-    $(call find-copy-subdir-files,*,$(LOCAL_PATH)/recovery/root/vendor/lib64,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64)
+    $(DEVICE_PATH)/recovery/root/init.recovery.mt6878.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6878.rc \
+    $(DEVICE_PATH)/recovery/root/system/bin/galaga_tee_prep.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_tee_prep.sh \
+    $(DEVICE_PATH)/recovery/root/system/etc/twrp.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root/vendor/app,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/app) \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root/vendor/bin,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin) \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root/vendor/etc,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/etc) \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root/vendor/lib64,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64)
 
 # fastbootd
 PRODUCT_PACKAGES += \

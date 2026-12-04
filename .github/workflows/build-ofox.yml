@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Free disk space
-        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29 # v25.42.5
+        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
 
       - name: Disk space after cleanup
         run: df -h
@@ -92,21 +92,23 @@ jobs:
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Collect image and log
-        if: always()
         run: |
+          set -eo pipefail
           mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
-          if [ -f "$OUT/vendor_boot-twrp-Galaga.img" ]; then
-            cp -v "$OUT/vendor_boot-twrp-Galaga.img" artifacts/
-            sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
+          IMG="$OUT/vendor_boot-twrp-Galaga.img"
+          if [ ! -f "$IMG" ]; then
+            echo "Missing $IMG"
+            exit 1
           fi
+          cp -v "$IMG" artifacts/
+          sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
           if [ -f ofox/build.log ]; then
             cp -v ofox/build.log artifacts/
           fi
-          ls -la artifacts || true
+          ls -la artifacts
 
       - name: Upload artifact
-        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}
