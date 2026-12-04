@@ -1,0 +1,114 @@
+name: Build OrangeFox (Galaga)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fox_branch:
+        description: "OrangeFox manifest branch"
+        required: true
+        default: "14.1"
+        type: choice
+        options:
+          - "14.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ofox-galaga-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
+      DEVICE: Galaga
+      LUNCH: fox_Galaga-ap2a-eng
+
+    steps:
+      - name: Free disk space
+        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29 # v25.42.5
+
+      - name: Disk space after cleanup
+        run: df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl \
+            zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 libncurses-dev \
+            x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils \
+            xsltproc unzip fontconfig python3 python-is-python3 rsync ccache lz4 cpio \
+            jq bc libssl-dev openjdk-17-jdk device-tree-compiler
+
+      - name: Checkout device tree
+        uses: actions/checkout@v5
+
+      - name: Set executable modes
+        run: |
+          chmod 755 repack-stock-vendor-boot.sh
+          chmod 755 recovery/root/system/bin/galaga_tee_prep.sh
+          chmod 755 recovery/root/vendor/bin/mcDriverDaemon
+          find recovery/root/vendor/bin/hw -type f -exec chmod 755 {} +
+
+      - name: Install repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          chmod a+x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "ofox-ci"
+          git config --global user.email "ofox-ci@users.noreply.github.com"
+
+      - name: Sync OrangeFox sources
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/bin:$PATH"
+          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git ofox-sync
+          cd ofox-sync
+          bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox"
+          cd "$GITHUB_WORKSPACE"
+          df -h
+
+      - name: Place device tree
+        run: |
+          set -eo pipefail
+          DEST="ofox/device/nothing/${DEVICE}"
+          mkdir -p "$DEST"
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'ofox' \
+            --exclude 'ofox-sync' --exclude 'local' --exclude 'artifacts' \
+            ./ "$DEST"/
+          ls -la "$DEST" | head -30
+
+      - name: Build OrangeFox
+        working-directory: ofox
+        run: |
+          source build/envsetup.sh
+          set -eo pipefail
+          lunch "${LUNCH}"
+          mka adbd vendorbootimage -j"$(nproc --all)" 2>&1 | tee build.log
+          bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
+
+      - name: Collect image and log
+        if: always()
+        run: |
+          mkdir -p artifacts
+          OUT="ofox/out/target/product/${DEVICE}"
+          if [ -f "$OUT/vendor_boot-twrp-Galaga.img" ]; then
+            cp -v "$OUT/vendor_boot-twrp-Galaga.img" artifacts/
+            sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
+          fi
+          if [ -f ofox/build.log ]; then
+            cp -v ofox/build.log artifacts/
+          fi
+          ls -la artifacts || true
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}
+          path: artifacts/*
+          if-no-files-found: error

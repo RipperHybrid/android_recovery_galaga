@@ -1,0 +1,17 @@
+<!-- Minimal device manifest for recovery. hwservicemanager/servicemanager
+     ignore the manifest/ fragments when this file is missing, so keep a base
+     file present. KeyMint V3, SecureClock, SharedSecret and Gatekeeper are
+     AIDL and declared in manifest/*.xml; only the Trustonic HIDL TEE/TUI
+     services are listed here. -->
+<manifest version="5.0" type="device" target-level="7">
+    <hal format="hidl">
+        <name>vendor.trustonic.tee</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.1::ITee/default</fqname>
+    </hal>
+    <hal format="hidl">
+        <name>vendor.trustonic.tee.tui</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.0::ITui/default</fqname>
+    </hal>
+</manifest>

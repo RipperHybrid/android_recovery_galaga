@@ -1,0 +1,10 @@
+# Build output / synced sources (never commit)
+/out/
+/ofox/
+/ofox-sync/
+/artifacts/
+*.log
+
+# OS cruft
+.DS_Store
+Thumbs.db

@@ -1,0 +1,56 @@
+# Mount point     fstype      device                                  device2                     flags
+# Verified against the live device /dev/block/by-name map (Galaga, MT6878).
+# A/B partitions use the base name + slotselect; TWRP appends _a/_b at runtime.
+
+# Data / metadata
+/metadata         f2fs        /dev/block/by-name/metadata                                          flags=display="Metadata";backup=1;wrappedkey
+/data             f2fs        /dev/block/by-name/userdata                                          flags=fileencryption=aes-256-xts:aes-256-cts:v2,keydirectory=/metadata/vold/metadata_encryption
+
+# Boot / AVB
+/boot             emmc        /dev/block/by-name/boot                                             flags=display="Boot";slotselect;backup=1;flashimg=1
+/init_boot        emmc        /dev/block/by-name/init_boot                                        flags=display="Init Boot";slotselect;backup=1;flashimg=1
+/vendor_boot      emmc        /dev/block/by-name/vendor_boot                                      flags=display="Vendor Boot";slotselect;backup=1;flashimg=1
+/dtbo             emmc        /dev/block/by-name/dtbo                                             flags=display="DTBO";slotselect;backup=1;flashimg=1
+/vbmeta           emmc        /dev/block/by-name/vbmeta                                           flags=display="VBMeta";slotselect;backup=1;flashimg=1
+/vbmeta_system    emmc        /dev/block/by-name/vbmeta_system                                    flags=display="VBMeta System";slotselect;backup=1;flashimg=1
+/vbmeta_vendor    emmc        /dev/block/by-name/vbmeta_vendor                                    flags=display="VBMeta Vendor";slotselect;backup=1;flashimg=1
+/logo             emmc        /dev/block/by-name/logo                                             flags=display="Logo";slotselect;backup=1;flashimg=1
+/misc             emmc        /dev/block/by-name/misc                                             flags=display="Misc";backup=1
+
+# Persistent firmware & properties
+/persist          ext4        /dev/block/by-name/persist                                          flags=display="Persist"
+/persist_image    emmc        /dev/block/by-name/persist                                          flags=display="Persist";backup=1;flashimg=1
+/protect_f        ext4        /dev/block/by-name/protect1                                         flags=display="Protect F"
+/protect_s        ext4        /dev/block/by-name/protect2                                         flags=display="Protect S"
+/nvdata           ext4        /dev/block/by-name/nvdata                                           flags=display="NVData"
+/nvcfg            ext4        /dev/block/by-name/nvcfg                                            flags=display="NVCfg"
+/para             emmc        /dev/block/by-name/para                                             flags=display="Para"
+/boot_para        emmc        /dev/block/by-name/boot_para                                        flags=display="Boot Para"
+/otp              emmc        /dev/block/by-name/otp                                              flags=display="OTP"
+/persistent       emmc        /dev/block/by-name/frp                                              flags=display="Persistent (FRP)"
+/nvram            emmc        /dev/block/by-name/nvram                                            flags=display="NVRAM"
+/proinfo          emmc        /dev/block/by-name/proinfo                                          flags=display="ProInfo"
+/expdb            emmc        /dev/block/by-name/expdb                                            flags=display="ExpDB"
+/seccfg           emmc        /dev/block/by-name/seccfg                                           flags=display="SecCfg"
+
+# A/B firmware images
+/modem            emmc        /dev/block/by-name/modem                                            flags=display="Modem";slotselect;backup=1;flashimg=1
+/tee              emmc        /dev/block/by-name/tee                                              flags=display="TEE";slotselect;backup=1
+/gz               emmc        /dev/block/by-name/gz                                               flags=display="GZ";slotselect;backup=1
+/scp              emmc        /dev/block/by-name/scp                                              flags=display="SCP";slotselect;backup=1
+/sspm             emmc        /dev/block/by-name/sspm                                             flags=display="SSPM";slotselect;backup=1
+/dpm              emmc        /dev/block/by-name/dpm                                              flags=display="DPM";slotselect;backup=1
+/mcupm            emmc        /dev/block/by-name/mcupm                                            flags=display="MCUPM";slotselect;backup=1
+/spmfw            emmc        /dev/block/by-name/spmfw                                            flags=display="SPMFW";slotselect;backup=1
+/pi_img           emmc        /dev/block/by-name/pi_img                                           flags=display="PI Image";slotselect;backup=1
+/apusys           emmc        /dev/block/by-name/apusys                                           flags=display="APUSYS";slotselect;backup=1
+/gpueb            emmc        /dev/block/by-name/gpueb                                            flags=display="GPUEB";slotselect;backup=1
+/ccu              emmc        /dev/block/by-name/ccu                                              flags=display="CCU";slotselect;backup=1
+/vcp              emmc        /dev/block/by-name/vcp                                              flags=display="VCP";slotselect;backup=1
+/mcf_ota          emmc        /dev/block/by-name/mcf_ota                                          flags=display="MCF OTA";slotselect
+/connsys_wifi     emmc        /dev/block/by-name/connsys_wifi                                     flags=display="ConnSys WiFi";slotselect
+/connsys_bt       emmc        /dev/block/by-name/connsys_bt                                       flags=display="ConnSys BT";slotselect
+/connsys_gnss     emmc        /dev/block/by-name/connsys_gnss                                     flags=display="ConnSys GNSS";slotselect
+
+# Removable storage
+/usb_otg          auto        /dev/block/sdd1                                                     flags=display="USB OTG";storage;wipeingui;removable;fsflags=utf8
