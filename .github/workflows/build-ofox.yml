@@ -27,7 +27,7 @@ jobs:
       DEVICE: Galaga
       LUNCH: fox_Galaga-ap2a-eng
       USE_CCACHE: "1"
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_DIR: /tmp/ccache
       CCACHE_EXEC: /usr/bin/ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPRESS: "1"
@@ -66,6 +66,7 @@ jobs:
 
       - name: Configure ccache
         run: |
+          mkdir -p "$CCACHE_DIR"
           ccache --max-size="${CCACHE_MAXSIZE}"
           ccache --set-config=compression=true
           ccache --version
@@ -89,14 +90,19 @@ jobs:
             [ "$arg" = "sync" ] && is_sync=1
           done
           if [ "$is_sync" = "1" ]; then
-            if "$HOME/bin/repo.real" "$@" --depth=1 --jobs-network 8 --jobs-checkout 8; then
-              exit 0
+            extra=()
+            help="$("$HOME/bin/repo.real" help sync 2>&1 || true)"
+            echo "$help" | grep -q -- '--current-branch' && extra+=(--current-branch)
+            echo "$help" | grep -q -- '--no-tags' && extra+=(--no-tags)
+            echo "$help" | grep -q -- '--jobs-network' && extra+=(--jobs-network=12)
+            echo "$help" | grep -q -- '--jobs-checkout' && extra+=(--jobs-checkout=8)
+            echo "$help" | grep -q -- '--depth' && extra+=(--depth=1)
+            if [ "${#extra[@]}" -gt 0 ]; then
+              if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
+                exit 0
+              fi
+              echo "Optimized repo sync failed; retrying with original args" >&2
             fi
-            echo "Shallow sync failed; retrying without --depth" >&2
-            if "$HOME/bin/repo.real" "$@" --jobs-network 8 --jobs-checkout 8; then
-              exit 0
-            fi
-            echo "Parallel sync options failed; retrying with original args" >&2
           fi
           exec "$HOME/bin/repo.real" "$@"
           WRAPPER
@@ -125,6 +131,22 @@ jobs:
             --exclude '.ccache' \
             ./ "$DEST"/
           ls -la "$DEST" | head -30
+
+      - name: Debug synced tree
+        run: |
+          set -x
+          cd "$GITHUB_WORKSPACE/ofox"
+          echo "=== recovery crypto/openaes paths ==="
+          ls -la bootable/recovery | sed -n '1,120p'
+          find bootable/recovery -maxdepth 3 -type d | sort | sed -n '1,120p'
+          find bootable/recovery -maxdepth 4 -name '*openaes*' -o -name '*open*aes*' || true
+          echo "=== recovery Android.mk openaes refs ==="
+          grep -n "openaes\|TW_EXCLUDE_ENCRYPTED_BACKUPS" bootable/recovery/Android.mk | sed -n '1,120p' || true
+          echo "=== device tree key flags ==="
+          grep -n "TW_EXCLUDE_ENCRYPTED_BACKUPS\|TW_INCLUDE_CRYPTO\|TARGET_PREBUILT_KERNEL\|BOARD_PREBUILT_DTBIMAGE_DIR\|PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS" device/nothing/Galaga/BoardConfig.mk device/nothing/Galaga/device.mk device/nothing/Galaga/vendorsetup.sh || true
+          echo "=== prebuilt files ==="
+          ls -la device/nothing/Galaga/prebuilt || true
+          ls -la device/nothing/Galaga/prebuilt/dtb || true
 
       - name: Build OrangeFox
         working-directory: ofox

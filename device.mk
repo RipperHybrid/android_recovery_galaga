@@ -6,6 +6,7 @@ DEVICE_PATH := device/nothing/Galaga
 # BOARD_SYSTEMSDK_VERSIONS check in build/make/core/config.mk during lunch.
 PRODUCT_SHIPPING_API_LEVEL := 34
 PRODUCT_TARGET_VNDK_VERSION := 34
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
 # A/B
 AB_OTA_UPDATER := true
