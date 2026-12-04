@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: ofox-galaga-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -26,13 +26,23 @@ jobs:
       FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
       DEVICE: Galaga
       LUNCH: fox_Galaga-ap2a-eng
+      USE_CCACHE: "1"
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_EXEC: /usr/bin/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "1"
 
     steps:
       - name: Free disk space
-        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29 # v25.42.5
+        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
 
       - name: Disk space after cleanup
         run: df -h
+
+      - name: Add swap
+        uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761
+        with:
+          swap-size-gb: 12
 
       - name: Install build dependencies
         run: |
@@ -46,6 +56,21 @@ jobs:
       - name: Checkout device tree
         uses: actions/checkout@v5
 
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-
+
+      - name: Configure ccache
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --max-size="${CCACHE_MAXSIZE}"
+          ccache --set-config=compression=true
+          ccache --version
+
       - name: Set executable modes
         run: |
           chmod 755 repack-stock-vendor-boot.sh
@@ -56,7 +81,31 @@ jobs:
       - name: Install repo tool
         run: |
           mkdir -p "$HOME/bin"
-          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo.real"
+          chmod a+x "$HOME/bin/repo.real"
+          cat > "$HOME/bin/repo" <<'WRAPPER'
+          #!/usr/bin/env bash
+          is_sync=0
+          for arg in "$@"; do
+            [ "$arg" = "sync" ] && is_sync=1
+          done
+          if [ "$is_sync" = "1" ]; then
+            extra=()
+            help="$("$HOME/bin/repo.real" help sync 2>&1 || true)"
+            echo "$help" | grep -q -- '--current-branch' && extra+=(--current-branch)
+            echo "$help" | grep -q -- '--no-tags' && extra+=(--no-tags)
+            echo "$help" | grep -q -- '--jobs-network' && extra+=(--jobs-network=12)
+            echo "$help" | grep -q -- '--jobs-checkout' && extra+=(--jobs-checkout=8)
+            echo "$help" | grep -q -- '--depth' && extra+=(--depth=1)
+            if [ "${#extra[@]}" -gt 0 ]; then
+              if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
+                exit 0
+              fi
+              echo "Optimized repo sync failed; retrying with original args" >&2
+            fi
+          fi
+          exec "$HOME/bin/repo.real" "$@"
+          WRAPPER
           chmod a+x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
           git config --global user.name "ofox-ci"
@@ -79,34 +128,54 @@ jobs:
           mkdir -p "$DEST"
           rsync -a --exclude '.git' --exclude '.github' --exclude 'ofox' \
             --exclude 'ofox-sync' --exclude 'local' --exclude 'artifacts' \
+            --exclude '.ccache' \
             ./ "$DEST"/
           ls -la "$DEST" | head -30
+
+      - name: Debug synced tree
+        run: |
+          set -x
+          cd "$GITHUB_WORKSPACE/ofox"
+          echo "=== recovery crypto/openaes paths ==="
+          ls -la bootable/recovery | sed -n '1,120p'
+          find bootable/recovery -maxdepth 3 -type d | sort | sed -n '1,120p'
+          find bootable/recovery -maxdepth 4 -name '*openaes*' -o -name '*open*aes*' || true
+          echo "=== recovery Android.mk openaes refs ==="
+          grep -n "openaes\|TW_EXCLUDE_ENCRYPTED_BACKUPS" bootable/recovery/Android.mk | sed -n '1,120p' || true
+          echo "=== device tree key flags ==="
+          grep -n "TW_EXCLUDE_ENCRYPTED_BACKUPS\|TW_INCLUDE_CRYPTO\|TARGET_PREBUILT_KERNEL\|BOARD_PREBUILT_DTBIMAGE_DIR\|PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS" device/nothing/Galaga/BoardConfig.mk device/nothing/Galaga/device.mk device/nothing/Galaga/vendorsetup.sh || true
+          echo "=== prebuilt files ==="
+          ls -la device/nothing/Galaga/prebuilt || true
+          ls -la device/nothing/Galaga/prebuilt/dtb || true
 
       - name: Build OrangeFox
         working-directory: ofox
         run: |
+          free -h
           source build/envsetup.sh
           set -eo pipefail
           lunch "${LUNCH}"
-          mka adbd vendorbootimage -j"$(nproc --all)" 2>&1 | tee build.log
+          mka adbd vendorbootimage -j4 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Collect image and log
-        if: always()
         run: |
+          set -eo pipefail
           mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
-          if [ -f "$OUT/vendor_boot-twrp-Galaga.img" ]; then
-            cp -v "$OUT/vendor_boot-twrp-Galaga.img" artifacts/
-            sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
+          IMG="$OUT/vendor_boot-twrp-Galaga.img"
+          if [ ! -f "$IMG" ]; then
+            echo "Missing $IMG"
+            exit 1
           fi
+          cp -v "$IMG" artifacts/
+          sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
           if [ -f ofox/build.log ]; then
             cp -v ofox/build.log artifacts/
           fi
-          ls -la artifacts || true
+          ls -la artifacts
 
       - name: Upload artifact
-        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}
