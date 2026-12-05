@@ -117,10 +117,36 @@ if [ "${#missing[@]}" -gt 0 ]; then
         fi
     done
     if [ "$added" -gt 0 ]; then
+        # The stock modules.dep predates the added modules, so modprobe cannot
+        # resolve their dependencies (bootinfo needs the chargers, ft3683g needs
+        # bootinfo/touchpanel_event_notify). The build's depmod output covers the
+        # full recovery module list; overlay it together with the modules. This
+        # must happen before the cpio is created.
+        meta_src=$product/vendor_ramdisk/lib/modules
+        for meta in modules.dep modules.alias modules.softdep; do
+            if [ -f "$meta_src/$meta" ]; then
+                cp "$meta_src/$meta" "$work/platform-extra/lib/modules/$meta"
+            else
+                echo "WARNING: $meta_src/$meta missing; recovery dependencies may be incomplete" >&2
+            fi
+        done
+        # Recovery init reads /lib/modules/modules.load.recovery. The stock list
+        # does not name the added modules, so init would never request them. Keep
+        # the stock recovery set (it has recovery-only modules the normal list
+        # lacks) and append only the modules this device needs, in load order.
+        # The four chargers are dependencies of bootinfo; listing them keeps the
+        # requested order explicit. The Trustonic modules stay out of first-stage
+        # loading, as in the stock recovery list.
+        recovery_load=$work/platform-extra/lib/modules/modules.load.recovery
+        cp "$platform_root/lib/modules/modules.load.recovery" "$recovery_load"
+        for m in nu2115_charger.ko sc8541_charger.ko sgm41606S_charger.ko \
+                 upm6720_charger.ko touchpanel_event_notify.ko bootinfo.ko ft3683g.ko; do
+            grep -qx "$m" "$recovery_load" || echo "$m" >> "$recovery_load"
+        done
         ( cd "$work/platform-extra" && find lib -print | cpio -o -H newc --owner=0:0 ) \
             > "$work/platform-extra.cpio" 2>/dev/null
         cat "$platform_trimmed" "$work/platform-extra.cpio" > "$platform_merged"
-        echo "merged $added module(s) into the platform fragment"
+        echo "merged $added module(s), depmod metadata and the recovery load list into the platform fragment"
     fi
 fi
 

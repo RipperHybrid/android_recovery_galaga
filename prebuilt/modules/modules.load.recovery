@@ -210,3 +210,10 @@ mtk-mmdvfs-v3-start.ko
 haptic.ko
 haptic_sfdc.ko
 noth_leds.ko
+nu2115_charger.ko
+sc8541_charger.ko
+sgm41606S_charger.ko
+upm6720_charger.ko
+touchpanel_event_notify.ko
+bootinfo.ko
+ft3683g.ko
