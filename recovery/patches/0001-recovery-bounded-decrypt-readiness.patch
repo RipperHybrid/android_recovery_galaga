@@ -1,0 +1,75 @@
+From: OFOX-A001 <ofox-a001@localhost>
+Subject: [PATCH] recovery: wait for TEE services with a deadline before decrypting
+
+The vendor modules that bring up the Trustonic TEE are loaded immediately
+before Decrypt_Data() runs. mobicore, KeyMint and keystore2 have only just
+been started, and fscrypt_mount_metadata_encrypted() blocks while it waits
+for them. When the TEE never becomes healthy that leaves recovery sitting
+on the splash screen.
+
+Poll for the KeyMint and keystore2 services with a bounded deadline and
+skip decryption on timeout, so recovery always reaches the UI even when
+the TEE or keystore2 fails.
+---
+ partitionmanager.cpp | 39 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 13411bb..964bba0 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -102,6 +102,9 @@ extern "C" {
+ 
+ #ifdef TW_INCLUDE_CRYPTO
+ //#include "crypto/fde/cryptfs.h"
++#include <android/binder_manager.h>
++#include <android/binder_auto_utils.h>
++#include <chrono>
+ #include "gui/rapidxml.hpp"
+ #ifdef TW_INCLUDE_FBE
+ #include "Decrypt.h"
+@@ -680,6 +683,42 @@ void TWPartitionManager::Decrypt_Data() {
+ 	#ifdef TW_INCLUDE_CRYPTO
+ 	TWPartition* Decrypt_Data = Find_Partition_By_Path("/data");
+ 	if (Decrypt_Data && Decrypt_Data->Is_Encrypted && !Decrypt_Data->Is_Decrypted) {
++#ifdef TW_INCLUDE_FBE_METADATA_DECRYPT
++#ifdef USE_FSCRYPT
++		// The vendor modules that bring up the Trustonic TEE are loaded just
++		// before this point, so mobicore, KeyMint and keystore2 have only just
++		// been started. The metadata decrypt blocks while it waits for those
++		// services, which leaves recovery on the splash screen when the TEE is
++		// not ready. Poll with a deadline and skip decryption on timeout so
++		// recovery always reaches the UI.
++		bool tee_ready = false;
++		{
++			const char* keymint_instance = "android.hardware.security.keymint.IKeyMintDevice/default";
++			const char* keystore_instance = "android.system.keystore2.IKeystoreService/default";
++			bool keymint_ready = false, keystore_ready = false;
++			std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++			do {
++				if (!keymint_ready) {
++					ndk::SpAIBinder binder(AServiceManager_getService(keymint_instance));
++					keymint_ready = binder.get() != nullptr;
++				}
++				if (!keystore_ready) {
++					ndk::SpAIBinder binder(AServiceManager_getService(keystore_instance));
++					keystore_ready = binder.get() != nullptr;
++				}
++				if (keymint_ready && keystore_ready)
++					break;
++				usleep(100000);
++			} while (std::chrono::steady_clock::now() < deadline);
++			LOGINFO("Decrypt readiness: keymint=%d keystore2=%d\n", keymint_ready, keystore_ready);
++			tee_ready = keymint_ready && keystore_ready;
++		}
++		if (!tee_ready) {
++			LOGINFO("TEE/keystore2 not ready; skipping decryption so recovery can start\n");
++			return;
++		}
++#endif
++#endif
+ 		Set_Crypto_State();
+ 		TWPartition* Key_Directory_Partition = Find_Partition_By_Path(Decrypt_Data->Key_Directory);
+ 		if (Key_Directory_Partition != nullptr)
+-- 
+2.43.0
