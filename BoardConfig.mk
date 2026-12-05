@@ -10,6 +10,9 @@ KERNEL_PATH := device/nothing/Galaga/prebuilt
 # For building with minimal manifest
 ALLOW_MISSING_DEPENDENCIES := true
 
+# Prebuilt ELF vendor blobs in recovery/root
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+
 # A/B
 AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS += \
@@ -77,7 +80,7 @@ BOARD_DTB_SIZE := 340181
 BOARD_DTB_OFFSET := 0x07C88000
 BOARD_VENDOR_CMDLINE := bootopt=64S3,32N2,64N2 log_buf_len=1M ignore_loglevel printk.devkmsg=on
 
-BOARD_MKBOOTIMG_ARGS += --vendor_cmdline $(BOARD_VENDOR_CMDLINE)
+BOARD_MKBOOTIMG_ARGS += --vendor_cmdline "$(BOARD_VENDOR_CMDLINE)"
 BOARD_MKBOOTIMG_ARGS += --pagesize $(BOARD_PAGE_SIZE) --board ""
 BOARD_MKBOOTIMG_ARGS += --kernel_offset $(BOARD_KERNEL_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)

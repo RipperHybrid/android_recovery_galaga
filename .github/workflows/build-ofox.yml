@@ -10,9 +10,20 @@ on:
         type: choice
         options:
           - "14.1"
+      cleanup_keep:
+        description: "Workflow runs to keep"
+        required: false
+        default: "2"
+        type: string
+      use_cache:
+        description: "Reuse ccache (uncheck = clean rebuild that refreshes the cache)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: ofox-galaga-${{ github.ref }}
@@ -51,12 +62,13 @@ jobs:
             zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 libncurses-dev \
             x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils \
             xsltproc unzip fontconfig python3 python-is-python3 rsync ccache lz4 cpio \
-            jq bc libssl-dev openjdk-17-jdk device-tree-compiler
+            jq bc libssl-dev openjdk-17-jdk device-tree-compiler gh
 
       - name: Checkout device tree
         uses: actions/checkout@v5
 
       - name: Restore ccache
+        if: inputs.use_cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -65,7 +77,12 @@ jobs:
             ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-
 
       - name: Configure ccache
+        env:
+          USE_CACHE: ${{ inputs.use_cache }}
         run: |
+          if [ "$USE_CACHE" != "true" ]; then
+            rm -rf "$CCACHE_DIR"
+          fi
           mkdir -p "$CCACHE_DIR"
           ccache --max-size="${CCACHE_MAXSIZE}"
           ccache --set-config=compression=true
@@ -155,6 +172,9 @@ jobs:
           source build/envsetup.sh
           set -eo pipefail
           lunch "${LUNCH}"
+          echo "=== vendor_boot flags ==="
+          get_build_var BOARD_MKBOOTIMG_ARGS || true
+          get_build_var BOARD_VENDOR_CMDLINE || true
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
@@ -182,9 +202,35 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+      - name: Drop existing cache entry
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache delete "ccache-${RUNNER_OS}-${FOX_BRANCH}-${GITHUB_SHA}" \
+            --repo "${GITHUB_REPOSITORY}" || true
+
       - name: Save ccache
         if: always()
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-${{ github.sha }}
+
+      - name: Dispatch Cleanup
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+          KEEP: ${{ inputs.cleanup_keep }}
+        run: |
+          gh workflow run cleanup.yml --repo RipperHybrid/CI \
+            -f "cleanup=actions" \
+            -f "clean_failed=true" \
+            -f "repo=$REPO" \
+            -f "run_id=$RUN_ID" \
+            -f "branch=$REF" \
+            -f "keep=$KEEP" \
+          || echo "::warning::cleanup dispatch failed (build unaffected)"

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Repack TWRP into the stock Galaga vendor_boot two-fragment layout.
-# Fragment 0 is the stock PLATFORM blob, so normal boot stays intact.
-# Fragment 1 is the RECOVERY fragment and is replaced by the TWRP root.
+# Repack TWRP into the Galaga vendor_boot two-fragment layout.
+# Fragment 0: stock platform minus stock recovery userspace.
+# Fragment 1: TWRP recovery root.
 # Usage: repack-stock-vendor-boot.sh [--permissive|--enforcing]
 set -euo pipefail
 
@@ -34,11 +34,99 @@ else
     test -d "$product/recovery/root"
     "$top/out/host/linux-x86/bin/mkbootfs" "$product/recovery/root" > "$work/twrp.cpio"
 fi
+# recovery and libtar need libsysutils, which the recovery fragment omits.
+sysutils=$product/system/lib64/libsysutils.so
+test -f "$sysutils"
+mkdir -p "$work/twrp-extra/system/lib64"
+cp "$sysutils" "$work/twrp-extra/system/lib64/libsysutils.so"
+# The recovery libc++ is Android 14 and lacks __libcpp_verbose_abort, which the
+# API 36 HIDL memory libs need. The v36 prebuilt has that symbol; install it as
+# libc++.so because its own SONAME is libc++_v36.so.
+libcxx_v36=$top/vendor/recovery/prebuilt/arm64/libc++_v36.so
+test -f "$libcxx_v36"
+cp "$libcxx_v36" "$work/twrp-extra/system/lib64/libc++.so"
+# The real /vendor partition shadows recovery/root/vendor, so place the HIDL
+# memory libs in system/lib64 where the linker can still resolve them.
+hidl_src=$device/recovery/root/vendor/lib64
+for lib in libhidlmemory.so 'android.hidl.memory@1.0.so' 'android.hidl.memory.token@1.0.so'; do
+    test -f "$hidl_src/$lib"
+    cp "$hidl_src/$lib" "$work/twrp-extra/system/lib64/$lib"
+done
+( cd "$work/twrp-extra" && find system -print | cpio -o -H newc --owner=0:0 ) \
+    > "$work/twrp-extra.cpio" 2>/dev/null
+cat "$work/twrp.cpio" "$work/twrp-extra.cpio" > "$work/twrp-merged.cpio"
+mv "$work/twrp-merged.cpio" "$work/twrp.cpio"
+echo "injected libsysutils.so, API 36 libc++.so and HIDL memory libs into the recovery fragment"
 # The kernel's initramfs unpacker only understands legacy-frame lz4.
 lz4 -l -12 --favor-decSpeed -f "$work/twrp.cpio" "$work/twrp.lz4" >/dev/null
 
 platform=$device/prebuilt/stock_vendor_ramdisk00.cpio.lz4
 test -f "$platform"
+
+# Drop the stock recovery userspace; normal-boot files stay untouched.
+platform_cpio=$work/platform.cpio
+platform_root=$work/platform-root
+lz4 -dc "$platform" > "$platform_cpio"
+
+rm -rf "$platform_root"
+mkdir -p "$platform_root"
+( cd "$platform_root" && cpio -idm --quiet < "$platform_cpio" )
+for tree in system res; do
+    if [ -e "$platform_root/$tree" ]; then
+        echo "removing stock recovery tree '$tree' from platform fragment"
+        rm -rf "${platform_root:?}/$tree"
+    fi
+done
+platform_trimmed=$work/platform-trimmed.cpio
+( cd "$platform_root" && find . -mindepth 1 -printf '%P\0' \
+    | cpio -o -H newc --null --owner=0:0 2>/dev/null ) > "$platform_trimmed"
+
+stock_modules=$work/stock-modules.txt
+cpio -it < "$platform_trimmed" 2>/dev/null | sed -n 's#^lib/modules/##p' | sort > "$stock_modules"
+echo "=== stock vendor_boot lib/modules ($(wc -l < "$stock_modules") files) ==="
+cat "$stock_modules"
+
+recovery_modules=$device/recovery/root/vendor/lib/modules/modules.load.recovery
+missing=()
+if [ -f "$recovery_modules" ]; then
+    while read -r m; do
+        case $m in *.ko) ;; *) continue ;; esac
+        grep -qx "$m" "$stock_modules" || missing+=("$m")
+    done < "$recovery_modules"
+else
+    echo "WARNING: $recovery_modules missing; cannot check recovery modules" >&2
+fi
+
+echo "=== recovery modules NOT in stock fragment (${#missing[@]}) ==="
+platform_merged=$work/platform-merged.cpio
+cp "$platform_trimmed" "$platform_merged"
+if [ "${#missing[@]}" -gt 0 ]; then
+    printf '%s\n' "${missing[@]}"
+    src_modules=$product/vendor_ramdisk/lib/modules
+    if [ ! -d "$src_modules" ]; then
+        src_modules=$device/prebuilt/modules/vendor_boot
+    fi
+    mkdir -p "$work/platform-extra/lib/modules"
+    added=0
+    for m in "${missing[@]}"; do
+        if [ -f "$src_modules/$m" ]; then
+            cp "$src_modules/$m" "$work/platform-extra/lib/modules/$m"
+            added=$((added + 1))
+        else
+            echo "WARNING: no source for $m" >&2
+        fi
+    done
+    if [ "$added" -gt 0 ]; then
+        ( cd "$work/platform-extra" && find lib -print | cpio -o -H newc --owner=0:0 ) \
+            > "$work/platform-extra.cpio" 2>/dev/null
+        cat "$platform_trimmed" "$work/platform-extra.cpio" > "$platform_merged"
+        echo "merged $added module(s) into the platform fragment"
+    fi
+fi
+
+platform_frag=$work/platform.lz4
+lz4 -l -12 --favor-decSpeed -f "$platform_merged" "$platform_frag" >/dev/null
+echo "=== platform fragment: $(wc -c < "$platform_frag") bytes ==="
 
 vendor_cmdline='bootopt=64S3,32N2,64N2 log_buf_len=1M ignore_loglevel printk.devkmsg=on'
 if [ "$permissive" = 1 ]; then
@@ -56,7 +144,7 @@ $mkbootimg \
     --vendor_cmdline "$vendor_cmdline" \
     --board '' \
     --dtb "$device/prebuilt/dtb/mt6878.dtb" \
-    --ramdisk_type 1 --ramdisk_name '' --vendor_ramdisk_fragment "$platform" \
+    --ramdisk_type 1 --ramdisk_name '' --vendor_ramdisk_fragment "$platform_frag" \
     --ramdisk_type 2 --ramdisk_name recovery --vendor_ramdisk_fragment "$work/twrp.lz4" \
     --vendor_boot "$work/vendor_boot-unsigned.img"
 
