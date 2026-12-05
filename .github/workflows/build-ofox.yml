@@ -57,7 +57,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Restore ccache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-${{ github.sha }}
@@ -181,3 +181,10 @@ jobs:
           name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}
           path: artifacts/*
           if-no-files-found: error
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-${{ github.sha }}
