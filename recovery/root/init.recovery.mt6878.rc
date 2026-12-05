@@ -26,7 +26,11 @@ on property:twrp.modules.loaded=true
     chmod 0660 /dev/mobicore-user
     chown system system /dev/teeperf
     chmod 0660 /dev/teeperf
+    # The ramdisk vendor overlay lacks files that the stock partition has.
+    mount erofs /dev/block/by-name/vendor /vendor ro
     exec u:r:recovery:s0 root root -- /system/bin/galaga_tee_prep.sh
+
+on property:galaga.tee.registry_ok=1
     start mobicore
 
 on property:init.svc.mobicore=running
@@ -41,7 +45,7 @@ on property:ro.vendor.trustonic.ready=true
 # mcDriverDaemon logs "Driver ... missing, ignore" for the entries the stock
 # image does not ship, so the list is kept verbatim. The SFS points at
 # /tmp/mcRegistry; persist is never written and --sfs-reformat is never used.
-service mobicore /vendor/bin/mcDriverDaemon --P1 /tmp/mcRegistry \
+service mobicore /vendor/bin/mcDriverDaemon --P1 /mnt/vendor/persist/mcRegistry \
         -r /vendor/app/mcRegistry/06090000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/05120000000000000000000000000000.drbin \
