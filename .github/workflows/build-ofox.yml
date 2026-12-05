@@ -20,6 +20,11 @@ on:
         required: false
         default: true
         type: boolean
+      cache_keep:
+        description: "ccache entries to keep (older entries are pruned)"
+        required: false
+        default: "2"
+        type: string
 
 permissions:
   contents: read
@@ -102,24 +107,23 @@ jobs:
           chmod a+x "$HOME/bin/repo.real"
           cat > "$HOME/bin/repo" <<'WRAPPER'
           #!/usr/bin/env bash
-          is_sync=0
+          cmd=""
           for arg in "$@"; do
-            [ "$arg" = "sync" ] && is_sync=1
+            case "$arg" in
+              init|sync) cmd="$arg"; break ;;
+            esac
           done
-          if [ "$is_sync" = "1" ]; then
-            extra=()
-            help="$("$HOME/bin/repo.real" help sync 2>&1 || true)"
-            echo "$help" | grep -q -- '--current-branch' && extra+=(--current-branch)
-            echo "$help" | grep -q -- '--no-tags' && extra+=(--no-tags)
-            echo "$help" | grep -q -- '--jobs-network' && extra+=(--jobs-network=8)
-            echo "$help" | grep -q -- '--jobs-checkout' && extra+=(--jobs-checkout=8)
-            echo "$help" | grep -q -- '--depth' && extra+=(--depth=1)
-            if [ "${#extra[@]}" -gt 0 ]; then
-              if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
-                exit 0
-              fi
-              echo "Optimized repo sync failed; retrying with original args" >&2
+          if [ "$cmd" = "init" ]; then
+            if "$HOME/bin/repo.real" "$@" --depth=1; then
+              exit 0
             fi
+            echo "Shallow repo init failed; retrying with original args" >&2
+          elif [ "$cmd" = "sync" ]; then
+            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --jobs-network=8 --jobs-checkout=4)
+            if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
+              exit 0
+            fi
+            echo "Optimized repo sync failed; retrying with original args" >&2
           fi
           exec "$HOME/bin/repo.real" "$@"
           WRAPPER
@@ -222,6 +226,29 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-${{ github.sha }}
+
+      - name: Prune old ccache entries
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_PREFIX: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}-
+          CACHE_KEEP: ${{ inputs.cache_keep }}
+        run: |
+          keep="${CACHE_KEEP:-2}"
+          case "$keep" in
+            ''|*[!0-9]*) keep=2 ;;
+          esac
+          echo "Keeping the newest $keep cache entries under $CACHE_PREFIX"
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "$CACHE_PREFIX" \
+            --ref "$GITHUB_REF" --limit 100 \
+            --sort created_at --order desc --json id,key,createdAt \
+            --jq '.[] | [.id, .key, .createdAt] | @tsv' \
+            | tail -n +$((keep + 1)) \
+            | while IFS=$'\t' read -r id key created; do
+                echo "Deleting old cache: $key ($created)"
+                gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
+              done
 
       - name: Dispatch Cleanup
         if: always()
