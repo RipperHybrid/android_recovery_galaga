@@ -111,7 +111,7 @@ jobs:
             help="$("$HOME/bin/repo.real" help sync 2>&1 || true)"
             echo "$help" | grep -q -- '--current-branch' && extra+=(--current-branch)
             echo "$help" | grep -q -- '--no-tags' && extra+=(--no-tags)
-            echo "$help" | grep -q -- '--jobs-network' && extra+=(--jobs-network=12)
+            echo "$help" | grep -q -- '--jobs-network' && extra+=(--jobs-network=8)
             echo "$help" | grep -q -- '--jobs-checkout' && extra+=(--jobs-checkout=8)
             echo "$help" | grep -q -- '--depth' && extra+=(--depth=1)
             if [ "${#extra[@]}" -gt 0 ]; then
@@ -134,8 +134,14 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git ofox-sync
           cd ofox-sync
+          echo "sync start: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox"
+          echo "sync end: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           cd "$GITHUB_WORKSPACE"
+          echo "=== source size ==="
+          du -sh ofox 2>/dev/null || true
+          du -sh ofox/.repo 2>/dev/null || true
+          echo "=== disk after sync ==="
           df -h
 
       - name: Place device tree
