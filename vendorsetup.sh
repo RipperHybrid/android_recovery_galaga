@@ -17,14 +17,14 @@
 #
 #     Please maintain this if you use this script or any part of it
 #
-FDEVICE="Galaga"
+FDEVICE="galaga"
 
 fox_get_target_device() {
-local chkdev=$(echo "$BASH_SOURCE" | grep -w $FDEVICE)
+local chkdev=$(echo "$BASH_SOURCE" | grep -iw galaga)
    if [ -n "$chkdev" ]; then
       FOX_BUILD_DEVICE="$FDEVICE"
    else
-      chkdev=$(set | grep BASH_ARGV | grep -w $FDEVICE)
+      chkdev=$(set | grep BASH_ARGV | grep -iw galaga)
       [ -n "$chkdev" ] && FOX_BUILD_DEVICE="$FDEVICE"
    fi
 }
@@ -33,12 +33,11 @@ if [ -z "$1" -a -z "$FOX_BUILD_DEVICE" ]; then
    fox_get_target_device
 fi
 
-if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
+if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     # Locale
     export TW_DEFAULT_LANGUAGE="en"
     export LC_ALL="C"
-    # POSIX TZ: IST is UTC+5:30, so the sign is inverted
-    export OF_DEFAULT_TIMEZONE="IST-5:30"
+    export OF_DEFAULT_TIMEZONE="IST-5:30" # POSIX TZ: IST is UTC+5:30, so the sign is inverted
 
     # Apparently Recommended exports?
     export FOX_USE_DATA_RECOVERY_FOR_SETTINGS=1
@@ -47,9 +46,6 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     # Device Specifics
     export TARGET_DEVICE_ALT="A001"
     export FOX_AB_DEVICE=1
-
-    # Quick Backup covers slot images only, never data or firmware
-    export OF_QUICK_BACKUP_LIST="/boot;/init_boot;/vendor_boot;/dtbo;/vbmeta;/vbmeta_system;/vbmeta_vendor;"
 
     # Behavior
     export OF_UNMOUNT_SDCARDS_BEFORE_REBOOT=1
@@ -66,8 +62,8 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     export OF_STATUS_INDENT_LEFT=48
     export OF_STATUS_INDENT_RIGHT=48
     export OF_CLOCK_POS=1
-    export OF_ALLOW_DISABLE_NAVBAR=0
     export OF_HIDE_NOTCH=1
+    export OF_USE_LOCKSCREEN_BUTTON=1
     export OF_NO_SPLASH_CHANGE=1
 
     # Tools
@@ -79,6 +75,8 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     export FOX_REPLACE_TOOLBOX_GETPROP=1
     export FOX_EXCLUDE_NANO_EDITOR=1
     export OF_ENABLE_LPTOOLS=1
+    export FOX_ENABLE_KERNELSU_SUPPORT=1
+    export FOX_ENABLE_KERNELSU_NEXT_SUPPORT=1
     export FOX_DELETE_AROMAFM=1
 
     export OF_DEFAULT_KEYMASTER_VERSION=4.1
@@ -87,11 +85,11 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 
     # Version / maintainer
     export FOX_MAINTAINER_PATCH_VERSION="1"
-    export OF_MAINTAINER="AshBorn"
+    export OF_MAINTAINER="AshBorn (@Ripper_Hybrid)"
 
     # Virtual A/B (dynamic partitions + vendor_boot recovery)
     # Runtime assert workaround: list every name a ROM may assert (codename + model)
-    export FOX_TARGET_DEVICES="Galaga,A001"
+    export FOX_TARGET_DEVICES="galaga,Galaga,A001"
     export FOX_VIRTUAL_AB_DEVICE=1
     export FOX_VENDOR_BOOT_RECOVERY=1
     export OF_FORCE_PREBUILT_KERNEL=1

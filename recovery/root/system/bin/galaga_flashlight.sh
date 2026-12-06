@@ -1,14 +1,10 @@
 #!/system/bin/sh
 # OrangeFox flashlight shim for MTK flashlight_core.
-#
-# OrangeFox drives a torch by reading/writing <OF_FL_PATH1>/brightness
-# (0 = off, max_brightness = on). This kernel exposes a single
-# flashlight_torch node instead, and each write is a full
-# "TYPE CT PART TORCH_STATUS" tuple per flash channel.
-#
-# So /tmp/flashlight is a software front-end (OF_FL_PATH1 points here) and
-# this poller translates brightness changes into the MTK tuples. It waits for
-# the node because TWRP loads the flashlight modules after init starts.
+# OrangeFox reads and writes <OF_FL_PATH1>/brightness (0 means off, max means on).
+# This kernel exposes flashlight_torch instead of a plain brightness node.
+# Each torch write is a TYPE CT PART TORCH_STATUS tuple per flash channel.
+# /tmp/flashlight is the software front end and this poller maps brightness to MTK tuples.
+
 NODE=/sys/class/flashlight_core/flashlight/flashlight_torch
 DIR=/tmp/flashlight
 
@@ -26,10 +22,12 @@ while true; do
     if [ "$value" != "$last" ]; then
         case "$value" in
             0|"")
+                # Turn torch off for both channels.
                 echo "0 0 0 0" > "$NODE"
                 echo "0 1 0 0" > "$NODE"
                 ;;
             *)
+                # Turn torch on for both channels.
                 echo "0 0 0 1" > "$NODE"
                 echo "0 1 0 1" > "$NODE"
                 ;;

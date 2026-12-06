@@ -2,15 +2,15 @@
 # OrangeFox product configuration for the Nothing CMF Phone 2 Pro (Galaga).
 #
 # Device identifier
-PRODUCT_DEVICE := Galaga
-PRODUCT_NAME := fox_Galaga
+PRODUCT_DEVICE := galaga
+PRODUCT_NAME := fox_galaga
 PRODUCT_BRAND := Nothing
 PRODUCT_MODEL := A001
 PRODUCT_MANUFACTURER := Nothing
 PRODUCT_RELEASE_NAME := Nothing CMF Phone 2 Pro
 
 # Device specific configs
-$(call inherit-product, device/nothing/Galaga/device.mk)
+$(call inherit-product, device/nothing/galaga/device.mk)
 
 # Configure virtual_ab_ota/compression.mk
 $(call inherit-product, $(SRC_TARGET_DIR)/product/virtual_ab_ota/compression.mk)

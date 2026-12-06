@@ -29,7 +29,7 @@ Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and 
 - [x] Battery level is displayed
 - [x] Time and date are correct
 - [x] Screenshot works
-- [ ] CPU temperature is displayed
+- [x] CPU temperature is displayed
 
 ### Storage & data
 - [x] Internal storage mounts
@@ -50,9 +50,11 @@ Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and 
 ## Flash
 
 ```bash
-fastboot flash vendor_boot vendor_boot-ofox-galaga-<run>.img
+fastboot flash vendor_boot <OrangeFox-vendor_boot-image>.img
 fastboot reboot recovery
 ```
+
+CI names the repacked vendor_boot image after the generated OrangeFox zip (same basename, `.img`).
 
 ## Notes
 

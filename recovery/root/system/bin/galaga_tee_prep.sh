@@ -1,12 +1,13 @@
 #!/system/bin/sh
-# Prepare the Trustonic registry for mcDriverDaemon in recovery.
-# persist is mounted read-only and its mcRegistry (the SFS Store_1.tf plus
-# failure_records.dat) copied to tmpfs. The tmpfs copy is bind-mounted at the
-# stock path so the daemon sees the path it expects. Real persist is never
-# written and the SFS is never reformatted.
+# Prepare Trustonic mcRegistry for mcDriverDaemon in recovery.
+# Mount persist read-only and copy mcRegistry (Store_1.tf, failure_records.dat) to tmpfs.
+# Bind-mount the tmpfs copy at the stock path expected by the daemon.
+# Never write persist and never reformat the SFS.
+
 SRC=/mnt/vendor/persist/mcRegistry
 mkdir -p /mnt/vendor/persist /tmp/mcRegistry
 
+# Mount persist read-only to read the existing registry.
 mount -t ext4 -o ro,nosuid,nodev,noatime /dev/block/by-name/persist /mnt/vendor/persist 2>/dev/null ||
 mount -t f2fs -o ro,nosuid,nodev,noatime /dev/block/by-name/persist /mnt/vendor/persist 2>/dev/null
 

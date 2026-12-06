@@ -1,5 +1,5 @@
 #!/bin/bash
-# Repack TWRP into the Galaga vendor_boot two-fragment layout.
+# Repack TWRP into the galaga vendor_boot two-fragment layout.
 # Fragment 0: stock platform minus stock recovery userspace.
 # Fragment 1: TWRP recovery root.
 # Usage: repack-stock-vendor-boot.sh [--permissive|--enforcing]
@@ -19,8 +19,8 @@ if [ -n "${ANDROID_BUILD_TOP:-}" ]; then
 else
     top=$(cd "$(dirname "$0")/../../.." && pwd)
 fi
-device=$top/device/nothing/Galaga
-product=$top/out/target/product/Galaga
+device=$top/device/nothing/galaga
+product=$top/out/target/product/galaga
 work=$product/galaga-repack
 rm -rf "$work"; mkdir -p "$work"
 
@@ -34,19 +34,16 @@ else
     test -d "$product/recovery/root"
     "$top/out/host/linux-x86/bin/mkbootfs" "$product/recovery/root" > "$work/twrp.cpio"
 fi
-# recovery and libtar need libsysutils, which the recovery fragment omits.
+# Recovery fragment omits libsysutils needed by recovery/libtar.
 sysutils=$product/system/lib64/libsysutils.so
 test -f "$sysutils"
 mkdir -p "$work/twrp-extra/system/lib64"
 cp "$sysutils" "$work/twrp-extra/system/lib64/libsysutils.so"
-# The recovery libc++ is Android 14 and lacks __libcpp_verbose_abort, which the
-# API 36 HIDL memory libs need. The v36 prebuilt has that symbol; install it as
-# libc++.so because its own SONAME is libc++_v36.so.
+# API 36 HIDL memory libs need __libcpp_verbose_abort missing from recovery libc++.
 libcxx_v36=$top/vendor/recovery/prebuilt/arm64/libc++_v36.so
 test -f "$libcxx_v36"
 cp "$libcxx_v36" "$work/twrp-extra/system/lib64/libc++.so"
-# The real /vendor partition shadows recovery/root/vendor, so place the HIDL
-# memory libs in system/lib64 where the linker can still resolve them.
+# Real /vendor shadows recovery/root/vendor, so place HIDL memory libs in system/lib64.
 hidl_src=$device/recovery/root/vendor/lib64
 for lib in libhidlmemory.so 'android.hidl.memory@1.0.so' 'android.hidl.memory.token@1.0.so'; do
     test -f "$hidl_src/$lib"
@@ -57,13 +54,13 @@ done
 cat "$work/twrp.cpio" "$work/twrp-extra.cpio" > "$work/twrp-merged.cpio"
 mv "$work/twrp-merged.cpio" "$work/twrp.cpio"
 echo "injected libsysutils.so, API 36 libc++.so and HIDL memory libs into the recovery fragment"
-# The kernel's initramfs unpacker only understands legacy-frame lz4.
+# Kernel initramfs unpacker requires legacy lz4 frames.
 lz4 -l -12 --favor-decSpeed -f "$work/twrp.cpio" "$work/twrp.lz4" >/dev/null
 
 platform=$device/prebuilt/stock_vendor_ramdisk00.cpio.lz4
 test -f "$platform"
 
-# Drop the stock recovery userspace; normal-boot files stay untouched.
+# Drop stock recovery userspace; keep normal-boot files.
 platform_cpio=$work/platform.cpio
 platform_root=$work/platform-root
 lz4 -dc "$platform" > "$platform_cpio"
@@ -117,11 +114,10 @@ if [ "${#missing[@]}" -gt 0 ]; then
         fi
     done
     if [ "$added" -gt 0 ]; then
-        # The stock modules.dep predates the added modules, so modprobe cannot
-        # resolve their dependencies (bootinfo needs the chargers, ft3683g needs
-        # bootinfo/touchpanel_event_notify). The build's depmod output covers the
-        # full recovery module list; overlay it together with the modules. This
-        # must happen before the cpio is created.
+        # Stock modules.dep predates the added modules and misses their dependency edges.
+        # bootinfo needs the charger modules.
+        # ft3683g needs bootinfo and touchpanel_event_notify.
+        # Overlay the build depmod output before cpio creation so modprobe can resolve them.
         meta_src=$product/vendor_ramdisk/lib/modules
         for meta in modules.dep modules.alias modules.softdep; do
             if [ -f "$meta_src/$meta" ]; then
@@ -130,13 +126,11 @@ if [ "${#missing[@]}" -gt 0 ]; then
                 echo "WARNING: $meta_src/$meta missing; recovery dependencies may be incomplete" >&2
             fi
         done
-        # Recovery init reads /lib/modules/modules.load.recovery. The stock list
-        # does not name the added modules, so init would never request them. Keep
-        # the stock recovery set (it has recovery-only modules the normal list
-        # lacks) and append only the modules this device needs, in load order.
-        # The four chargers are dependencies of bootinfo; listing them keeps the
-        # requested order explicit. The Trustonic modules stay out of first-stage
-        # loading, as in the stock recovery list.
+        # Recovery init reads /lib/modules/modules.load.recovery and skips modules not listed there.
+        # Keep the stock recovery set because it includes recovery-only modules.
+        # Append only the device-specific modules in load order.
+        # The four charger modules are bootinfo dependencies and are listed explicitly.
+        # Keep Trustonic modules out of first-stage loading, same as stock recovery.
         recovery_load=$work/platform-extra/lib/modules/modules.load.recovery
         cp "$platform_root/lib/modules/modules.load.recovery" "$recovery_load"
         for m in nu2115_charger.ko sc8541_charger.ko sgm41606S_charger.ko \
@@ -177,7 +171,7 @@ $mkbootimg \
 output=$product/vendor_boot-ofox-galaga.img
 cp "$work/vendor_boot-unsigned.img" "$output"
 
-# Zero-salt test AVB footer; an unlocked bootloader warns and continues.
+# Zero-salt test AVB footer for unlocked bootloader use.
 $avbtool add_hash_footer \
     --image "$output" \
     --partition_name vendor_boot \

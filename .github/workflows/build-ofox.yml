@@ -35,8 +35,8 @@ jobs:
     timeout-minutes: 350
     env:
       FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
-      DEVICE: Galaga
-      LUNCH: fox_Galaga-ap2a-eng
+      DEVICE: galaga
+      LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
       CCACHE_DIR: /tmp/ccache
       CCACHE_EXEC: /usr/bin/ccache
@@ -158,7 +158,7 @@ jobs:
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
-      - name: Collect image
+      - name: Collect outputs
         env:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -166,10 +166,19 @@ jobs:
           mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-ofox-galaga.img"
-          OUTIMG="vendor_boot-ofox-galaga-${RUN_NUMBER}.img"
           if [ ! -f "$IMG" ]; then
             echo "Missing $IMG"
             exit 1
+          fi
+
+          ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP" ]; then
+            cp -v "$ZIP" artifacts/
+            ZIP_BASE="$(basename "$ZIP")"
+            OUTIMG="${ZIP_BASE%.zip}.img"
+          else
+            echo "No OrangeFox zip found in $OUT"
+            OUTIMG="OrangeFox-Galaga-A001-r${RUN_NUMBER}.img"
           fi
           cp -v "$IMG" "artifacts/$OUTIMG"
           ls -la artifacts
@@ -177,7 +186,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}-${{ github.run_number }}
+          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}-r${{ github.run_number }}
           path: artifacts/*
           if-no-files-found: error
 
