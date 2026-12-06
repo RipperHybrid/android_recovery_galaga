@@ -2,8 +2,6 @@
 
 Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
 
-![Nothing CMF Phone 2 Pro](https://fdn2.gsmarena.com/vv/pics/nothing/nothing-cmf-phone-2-pro-1.jpg)
-
 ## Device specifications
 
 | | |
@@ -11,7 +9,7 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 | SoC | MediaTek Dimensity 7300 Pro (MT6878) |
 | CPU | 4 x 2.5 GHz Cortex-A78 + 4 x 2.0 GHz Cortex-A55 |
 | GPU | Mali-G615 MC2 |
-| RAM / storage | 8 GB / 128-256 GB |
+| RAM / storage | 8 GB / 128-256 GB, microSD (hybrid SIM slot) |
 | Display | 1080 x 2392, 6.77 in, 60/120 Hz |
 | Battery | 5000 mAh |
 | Shipped | Android 15, NothingOS 3.2 |
@@ -20,47 +18,33 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 
 ## Status
 
-Initial bring-up. It builds a flashable `vendor_boot`; on-device checks are still pending.
+Bring-up build. `/data` decryption works on device. Other items still need validation.
 
-## Checks
+## Validation
 
-Blocking checks
+### UI
+- [x] Recovery boots
+- [x] Display and touch work
+- [x] Screen off/wake and brightness work
+- [x] Battery level is displayed
+- [ ] Time and date are correct
+- [ ] Screenshot works
+- [ ] CPU temperature is displayed
 
-    [ ] Correct screen/recovery size
-    [ ] Working Touch, screen
-    [ ] Backup to internal/microSD
-    [ ] Restore from internal/microSD
-    [ ] reboot to system
-    [ ] ADB
+### Storage & data
+- [x] Internal storage mounts
+- [x] `/data` decrypts with the device lock credential
+- [x] `/metadata` mounts correctly (F2FS)
+- [x] Backup and restore work
+- [ ] MicroSD and USB OTG storage mount
+- [ ] Important partitions are listed in mount/backup
+- [ ] F2FS and EXT4 volumes mount correctly
 
-Medium checks
-
-    [ ] update.zip sideload
-    [ ] UI colors (red/blue inversions)
-    [ ] Screen goes off and on
-    [ ] F2FS/EXT4 Support, exFAT/NTFS where supported
-    [ ] all important partitions listed in mount/backup lists
-    [ ] backup/restore to/from external (USB-OTG) storage
-    [ ] decrypt /data
-    [ ] Correct date
-    [ ] USB-OTG (flash drive)
-
-Minor checks
-
-    [ ] MTP export
-    [ ] reboot to bootloader
-    [ ] reboot to recovery
-    [ ] poweroff
-    [ ] battery level
-    [ ] temperature
-    [ ] encrypted backups
-    [ ] input devices via USB (USB-OTG) - keyboard and mouse
-    [ ] USB mass storage export
-    [ ] set brightness
-    [ ] vibrate
-    [ ] screenshot
-    [ ] partition SD card (No SD card slot)
-    [ ] Fastbootd
+### USB & ADB
+- [ ] ADB is functional
+- [ ] MTP export works
+- [ ] ADB sideload works
+- [ ] USB keyboard/mouse works over OTG
 
 
 ## Flash
@@ -74,6 +58,7 @@ fastboot reboot recovery
 
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
 - The AVB footer is a zero-salt test footer; unlocked bootloaders warn and continue.
+- Vibration is a known OrangeFox 14.1 issue.
 
 ## Credits
 
