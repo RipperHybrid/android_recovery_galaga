@@ -18,7 +18,7 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 
 ## Status
 
-Bring-up build. `/data` decryption works on device. Other items still need validation.
+Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and the exposed partitions list and mount correctly. Remaining items are tracked in the validation checklist below.
 
 ## Validation
 
@@ -37,12 +37,12 @@ Bring-up build. `/data` decryption works on device. Other items still need valid
 - [x] `/metadata` mounts correctly (F2FS)
 - [x] Backup and restore work
 - [ ] MicroSD and USB OTG storage mount
-- [ ] Important partitions are listed in mount/backup
-- [ ] F2FS and EXT4 volumes mount correctly
+- [x] Important partitions are listed in mount/backup
+- [x] F2FS and EXT4 volumes mount correctly
 
 ### USB & ADB
-- [ ] ADB is functional
-- [ ] MTP export works
+- [x] ADB is functional
+- [x] MTP export works
 - [ ] ADB sideload works
 - [ ] USB keyboard/mouse works over OTG
 
@@ -56,6 +56,8 @@ fastboot reboot recovery
 
 ## Notes
 
+- Only safe slot images are exposed for backup/flash: `boot`, `init_boot`, `vendor_boot`, `dtbo`, `vbmeta`, `vbmeta_system`, and `vbmeta_vendor`. `metadata` is backup-only. Firmware and identity partitions are intentionally not listed.
+- `FRP` appears only in Wipe > Advanced Wipe (no backup, no flash) and maps to `/dev/block/by-name/frp`.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
 - The AVB footer is a zero-salt test footer; unlocked bootloaders warn and continue.
 - Vibration is a known OrangeFox 14.1 issue.

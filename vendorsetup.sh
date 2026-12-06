@@ -18,7 +18,6 @@
 # 	Please maintain this if you use this script or any part of it
 #
 FDEVICE="Galaga"
-#set -o xtrace
 
 fox_get_target_device() {
 local chkdev=$(echo "$BASH_SOURCE" | grep -w $FDEVICE)
@@ -36,22 +35,27 @@ fi
 
 if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	# Locale
-   	export TW_DEFAULT_LANGUAGE="en"
+	export TW_DEFAULT_LANGUAGE="en"
 	export LC_ALL="C"
+	# POSIX TZ: IST is UTC+5:30, so the sign is inverted
+	export OF_DEFAULT_TIMEZONE="IST-5:30"
 
 	# Apparently Recommended exports?
 	export FOX_USE_DATA_RECOVERY_FOR_SETTINGS=1
 	export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
-	export OF_NO_MIUI_PATCH_WARNING=1
-	export OF_VANILLA_BUILD=0
 
 	# Device Specifics
-        export TARGET_DEVICE_ALT="A001"
+	export TARGET_DEVICE_ALT="A001"
 	export FOX_AB_DEVICE=1
 
+	# Quick Backup covers slot images only, never data or firmware
+	export OF_QUICK_BACKUP_LIST="/boot;/init_boot;/vendor_boot;/dtbo;/vbmeta;/vbmeta_system;/vbmeta_vendor;"
+
 	# Lights
-	export OF_FLASHLIGHT_ENABLE=0
+	export OF_FLASHLIGHT_ENABLE=1
 	export OF_USE_GREEN_LED=0
+	# MTK flashlight_core is bridged to this dir by galaga_flashlight.sh
+	export OF_FL_PATH1="/tmp/flashlight"
 
 	# Display
 	export OF_SCREEN_H=2400
@@ -71,37 +75,28 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	export FOX_REPLACE_TOOLBOX_GETPROP=1
 	export FOX_USE_NANO_EDITOR=1
 	export OF_ENABLE_LPTOOLS=1
-	export FOX_ENABLE_APP_MANAGER=0
 	export FOX_DELETE_AROMAFM=1
 
-	export OF_DONT_PATCH_ENCRYPTED_DEVICE=1
-	export OF_PATCH_AVB20=1
 	export OF_DEFAULT_KEYMASTER_VERSION=4.1
-        export FOX_BUGGED_AOSP_ARB_WORKAROUND="1546300800"; # Tuesday, January 1, 2019 12:00:00 AM GMT+00:00
-	export OF_IGNORE_LOGICAL_MOUNT_ERRORS=1
-        export OF_FBE_METADATA_MOUNT_IGNORE=1
-
-        # OTA
-        # Virtual A/B forces FOX_VANILLA_BUILD=1; block OTA updates conflict with it
-        export OF_KEEP_DM_VERITY=1
-        # export OF_SUPPORT_ALL_BLOCK_OTA_UPDATES=1
-        export OF_FIX_OTA_UPDATE_MANUAL_FLASH_ERROR=1
+	export OF_KEEP_DM_VERITY=1
+	export OF_FBE_METADATA_MOUNT_IGNORE=1
 
 	# Version / maintainer (FOX_VERSION is obsolete since R11.3 and aborts the build)
 	export FOX_MAINTAINER_PATCH_VERSION="1"
 	export OF_MAINTAINER="AshBorn"
 
 	# Virtual A/B (dynamic partitions + vendor_boot recovery)
-	export FOX_TARGET_DEVICES="Galaga"
+	# Runtime assert workaround: list every name a ROM may assert (codename + model)
+	export FOX_TARGET_DEVICES="Galaga,A001"
 	export FOX_VIRTUAL_AB_DEVICE=1
 	export OF_FORCE_PREBUILT_KERNEL=1
 
 	# Build VARs
 	if [ -n "$FOX_BUILD_LOG_FILE" -a -f "$FOX_BUILD_LOG_FILE" ]; then
-  	   export | grep "FOX" >> $FOX_BUILD_LOG_FILE
-  	   export | grep "OF_" >> $FOX_BUILD_LOG_FILE
-   	   export | grep "TARGET_" >> $FOX_BUILD_LOG_FILE
-  	   export | grep "TW_" >> $FOX_BUILD_LOG_FILE
- 	fi
+		export | grep "FOX" >> $FOX_BUILD_LOG_FILE
+		export | grep "OF_" >> $FOX_BUILD_LOG_FILE
+		export | grep "TARGET_" >> $FOX_BUILD_LOG_FILE
+		export | grep "TW_" >> $FOX_BUILD_LOG_FILE
+	fi
 fi
 #

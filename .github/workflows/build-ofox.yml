@@ -13,18 +13,13 @@ on:
       cleanup_keep:
         description: "Workflow runs to keep"
         required: false
-        default: "2"
+        default: "false"
         type: string
       use_cache:
-        description: "Reuse ccache (uncheck = clean rebuild that refreshes the cache)"
+        description: "Reuse ccache"
         required: false
         default: true
         type: boolean
-      cache_keep:
-        description: "ccache entries to keep (older entries are pruned)"
-        required: false
-        default: "2"
-        type: string
 
 permissions:
   contents: read
@@ -51,9 +46,6 @@ jobs:
     steps:
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
-
-      - name: Disk space after cleanup
-        run: df -h
 
       - name: Add swap
         uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761
@@ -138,15 +130,7 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git ofox-sync
           cd ofox-sync
-          echo "sync start: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox"
-          echo "sync end: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          cd "$GITHUB_WORKSPACE"
-          echo "=== source size ==="
-          du -sh ofox 2>/dev/null || true
-          du -sh ofox/.repo 2>/dev/null || true
-          echo "=== disk after sync ==="
-          df -h
 
       - name: Place device tree
         run: |
@@ -157,7 +141,6 @@ jobs:
             --exclude 'ofox-sync' --exclude 'local' --exclude 'artifacts' \
             --exclude '.ccache' \
             ./ "$DEST"/
-          ls -la "$DEST" | head -30
 
       - name: Patch recovery decrypt readiness
         run: |
@@ -173,32 +156,12 @@ jobs:
           git -C ofox/system/vold apply --verbose "$PATCH"
           grep -n "fscrypt_init_user0: enter" ofox/system/vold/FsCrypt.cpp
 
-      - name: Debug synced tree
-        run: |
-          set -x
-          cd "$GITHUB_WORKSPACE/ofox"
-          echo "=== recovery crypto/openaes paths ==="
-          ls -la bootable/recovery | sed -n '1,120p'
-          find bootable/recovery -maxdepth 3 -type d | sort | sed -n '1,120p'
-          find bootable/recovery -maxdepth 4 -name '*openaes*' -o -name '*open*aes*' || true
-          echo "=== recovery Android.mk openaes refs ==="
-          grep -n "openaes\|TW_EXCLUDE_ENCRYPTED_BACKUPS" bootable/recovery/Android.mk | sed -n '1,120p' || true
-          echo "=== device tree key flags ==="
-          grep -n "TW_EXCLUDE_ENCRYPTED_BACKUPS\|TW_INCLUDE_CRYPTO\|TARGET_PREBUILT_KERNEL\|BOARD_PREBUILT_DTBIMAGE_DIR\|PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS" device/nothing/Galaga/BoardConfig.mk device/nothing/Galaga/device.mk device/nothing/Galaga/vendorsetup.sh || true
-          echo "=== prebuilt files ==="
-          ls -la device/nothing/Galaga/prebuilt || true
-          ls -la device/nothing/Galaga/prebuilt/dtb || true
-
       - name: Build OrangeFox
         working-directory: ofox
         run: |
-          free -h
           source build/envsetup.sh
           set -eo pipefail
           lunch "${LUNCH}"
-          echo "=== vendor_boot flags ==="
-          get_build_var BOARD_MKBOOTIMG_ARGS || true
-          get_build_var BOARD_VENDOR_CMDLINE || true
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
@@ -246,30 +209,8 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
 
-      - name: Prune old ccache entries
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
-          CACHE_KEEP: ${{ inputs.cache_keep }}
-        run: |
-          keep="${CACHE_KEEP:-2}"
-          case "$keep" in
-            ''|*[!0-9]*) keep=2 ;;
-          esac
-          echo "Keeping the newest $keep cache entries under $CACHE_PREFIX"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${CACHE_PREFIX}&ref=${GITHUB_REF}&per_page=100" \
-            | jq -r '.actions_caches[] | [.id, .key, .created_at] | @tsv' \
-            | sort -k3,3r \
-            | tail -n +$((keep + 1)) \
-            | while IFS=$'\t' read -r id key created; do
-                echo "Deleting old cache: $key ($created)"
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" || true
-              done
-
       - name: Dispatch Cleanup
-        if: always()
+        if: ${{ always() && inputs.cleanup_keep != 'false' && inputs.cleanup_keep != '' }}
         env:
           GH_TOKEN: ${{ secrets.GHTOKEN }}
           REPO: ${{ github.repository }}
@@ -277,11 +218,23 @@ jobs:
           REF: ${{ github.ref_name }}
           KEEP: ${{ inputs.cleanup_keep }}
         run: |
+          case "${KEEP:-false}" in
+            ''|false|False|FALSE)
+              echo "Workflow-run cleanup disabled (cleanup_keep=$KEEP)"
+              exit 0
+              ;;
+            *[!0-9]*)
+              echo "::warning::cleanup_keep='$KEEP' is not a number; skipping cleanup"
+              exit 0
+              ;;
+          esac
+          keep="$KEEP"
+          [ "$keep" -ge 1 ] || keep=1
           gh workflow run cleanup.yml --repo RipperHybrid/CI \
             -f "cleanup=actions" \
             -f "clean_failed=true" \
             -f "repo=$REPO" \
             -f "run_id=$RUN_ID" \
             -f "branch=$REF" \
-            -f "keep=$KEEP" \
+            -f "keep=$keep" \
           || echo "::warning::cleanup dispatch failed (build unaffected)"

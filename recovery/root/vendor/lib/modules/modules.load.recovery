@@ -217,3 +217,8 @@ upm6720_charger.ko
 touchpanel_event_notify.ko
 bootinfo.ko
 ft3683g.ko
+mtk_peak_power_budget.ko
+flashlight.ko
+lm3644.ko
+ocp81375.ko
+sgm37864.ko
