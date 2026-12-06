@@ -1,0 +1,644 @@
+diff --git a/Decrypt.cpp b/Decrypt.cpp
+index 81799dd..67ef5e5 100755
+--- a/Decrypt.cpp
++++ b/Decrypt.cpp
+@@ -230,13 +230,15 @@ extern "C" bool lookup_ref_tar(const uint8_t* policy_type, uint8_t* policy) {
+ extern "C" bool Decrypt_DE() {
+ 	printf("Attempting to initialize DE keys\n");
+ 	if (!fscrypt_initialize_systemwide_keys()) { // this deals with the overarching device encryption
+-		printf("fscrypt_initialize_systemwide_keys returned fail\n");
++		printf("fscrypt_initialize_systemwide_keys returned fail errno=%d (%s)\n", errno, strerror(errno));
+ 		return false;
+ 	}
++	printf("Decrypt_DE: fscrypt_initialize_systemwide_keys ok\n");
+ 	if (!fscrypt_init_user0()) {
+-		printf("fscrypt_init_user0 returned fail\n");
++		printf("fscrypt_init_user0 returned fail errno=%d (%s)\n", errno, strerror(errno));
+ 		return false;
+ 	}
++	printf("Decrypt_DE: fscrypt_init_user0 ok\n");
+ 	return true;
+ }
+ 
+@@ -829,8 +831,10 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
+ 				android::hardware::hidl_vec<uint8_t> gk_pwd_token_hidl;
+ 				gk_pwd_token_hidl.setToExternal(const_cast<uint8_t *>((const uint8_t *)gk_pwd_token), SHA512_DIGEST_LENGTH);
+ 				AidlGatekeeperVerifyResp rsp;
++				printf("gatekeeper: aidl verify begin user=%d handle_len=%d\n", (int)user_id, pwd.handle_len);
+ 				auto result = aidl_gk_device->verify(fakeUid(user_id), 0 /* challenge */, pwd_handle_hidl, gk_pwd_token_hidl, &rsp);
+ 				free(gk_pwd_token);
++				printf("gatekeeper: aidl verify done isOk=%d statusCode=%d\n", (int)result.isOk(), (int)rsp.statusCode);
+ 
+ 				if (rsp.statusCode >= AidlIGatekeeper::STATUS_OK) {
+ 					// Serialize HardwareAuthToken to a vector as hw_auth_token_t.
+@@ -860,6 +864,7 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
+ 				}
+ 				android::hardware::hidl_vec<uint8_t> gk_pwd_token_hidl;
+ 				gk_pwd_token_hidl.setToExternal(const_cast<uint8_t *>((const uint8_t *)gk_pwd_token), SHA512_DIGEST_LENGTH);
++				printf("gatekeeper: hidl verify begin user=%d handle_len=%d\n", (int)user_id, pwd.handle_len);
+ 				android::hardware::Return<void> hwRet =
+ 					gk_device->verify(fakeUid(user_id), 0 /* challenge */,
+ 									  pwd_handle_hidl,
+@@ -868,6 +873,7 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
+ 										// []
+ 										(const android::hardware::gatekeeper::V1_0::GatekeeperResponse &rsp) {
+ 											// ret = static_cast<int>(rsp.code); // propagate errors
++											printf("gatekeeper: hidl response code=%d\n", (int)rsp.code);
+ 											if (rsp.code >= android::hardware::gatekeeper::V1_0::GatekeeperStatusCode::STATUS_OK) {
+ 												printf("GateKeeper status ok\n");
+ 												gkResponse = GKResponse::ok({rsp.data.begin(), rsp.data.end()});
+@@ -884,6 +890,7 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
+ 										}
+ 									);
+ 				free(gk_pwd_token);
++				printf("gatekeeper: hidl verify done isOk=%d\n", (int)hwRet.isOk());
+ 				if (!hwRet.isOk()) {
+ 					printf("gatekeeper verification failed\n");
+ 					return Free_Return(retval, weaver_key, &pwd);
+@@ -946,6 +953,7 @@ extern "C" int Get_Password_Type(const userid_t user_id, std::string& filename)
+ 			printf("Failed to Get_Password_Data\n");
+ 			return 0;
+ 		}
++		printf("Get_Password_Type: password_type=%d handle_len=%d\n", pwd.password_type, pwd.handle_len);
+ 		// In Android type 1 is pattern
+ 		// In Android <11 type 2 is PIN or password
+ 		// In Android 11+ type 3 is PIN and type 4 is password
+@@ -1037,6 +1045,7 @@ extern "C" bool Decrypt_User(const userid_t user_id, const std::string& Password
+ 
+ 
+ 
++	printf("gatekeeper: hidl fde verify begin user=%d handle_len=%d\n", (int)user_id, (int)st.st_size);
+ 	android::hardware::Return<void> hwRet =
+ 		gk_device->verify(user_id, 0 /* challange */,
+ 						  curPwdHandle,
+@@ -1044,6 +1053,7 @@ extern "C" bool Decrypt_User(const userid_t user_id, const std::string& Password
+ 						  [&ret, &request_reenroll, &auth_token, &auth_token_len]
+ 							(const android::hardware::gatekeeper::V1_0::GatekeeperResponse &rsp) {
+ 								ret = static_cast<int>(rsp.code); // propagate errors
++								printf("gatekeeper: hidl fde response code=%d\n", (int)rsp.code);
+ 								if (rsp.code >= android::hardware::gatekeeper::V1_0::GatekeeperStatusCode::STATUS_OK) {
+ 									printf("GateKeeper status ok\n");
+ 									auth_token = new uint8_t[rsp.data.size()];
+diff --git a/FsCrypt.cpp b/FsCrypt.cpp
+index 71bdbe3..ac251eb 100644
+--- a/FsCrypt.cpp
++++ b/FsCrypt.cpp
+@@ -404,32 +404,52 @@ static bool ce_key_exists(userid_t user_id) {
+ }
+ 
+ static bool create_de_key(userid_t user_id, bool ephemeral) {
++    printf("create_de_key: user %d begin path=%s\n", (int)user_id, get_de_key_path(user_id).c_str());
+     KeyBuffer de_key;
+-    if (!generateStorageKey(makeGen(s_data_options), &de_key)) return false;
++    if (!generateStorageKey(makeGen(s_data_options), &de_key)) {
++        printf("create_de_key: user %d generateStorageKey failed errno=%d\n", (int)user_id, errno);
++        return false;
++    }
+     if (!ephemeral && !android::vold::storeKeyAtomically(get_de_key_path(user_id), user_key_temp,
+-                                                         kEmptyAuthentication, de_key))
++                                                         kEmptyAuthentication, de_key)) {
++        printf("create_de_key: user %d storeKeyAtomically failed errno=%d\n", (int)user_id, errno);
+         return false;
++    }
+     EncryptionPolicy de_policy;
+-    if (!install_storage_key(DATA_MNT_POINT, s_data_options, de_key, &de_policy)) return false;
++    if (!install_storage_key(DATA_MNT_POINT, s_data_options, de_key, &de_policy)) {
++        printf("create_de_key: user %d install_storage_key failed errno=%d\n", (int)user_id, errno);
++        return false;
++    }
+     s_de_policies[user_id].internal = de_policy;
++    printf("create_de_key: user %d ok\n", (int)user_id);
+     LOG(INFO) << "Created DE key for user " << user_id;
+     return true;
+ }
+ 
+ static bool create_ce_key(userid_t user_id, bool ephemeral) {
++    printf("create_ce_key: user %d begin path=%s\n", (int)user_id, get_ce_key_directory_path(user_id).c_str());
+     KeyBuffer ce_key;
+-    if (!generateStorageKey(makeGen(s_data_options), &ce_key)) return false;
++    if (!generateStorageKey(makeGen(s_data_options), &ce_key)) {
++        printf("create_ce_key: user %d generateStorageKey failed errno=%d\n", (int)user_id, errno);
++        return false;
++    }
+     if (!ephemeral) {
+-        if (!prepare_dir(get_ce_key_directory_path(user_id), 0700, AID_ROOT, AID_ROOT))
++        if (!prepare_dir(get_ce_key_directory_path(user_id), 0700, AID_ROOT, AID_ROOT)) {
++            printf("create_ce_key: user %d prepare_dir failed errno=%d\n", (int)user_id, errno);
+             return false;
++        }
+         // We don't store the CE key on disk here, since here we don't have the
+         // secret needed to do so securely.  Instead, we cache it in memory for
+         // now, and we store it later in fscrypt_set_ce_key_protection().
+         s_new_ce_keys.insert({user_id, ce_key});
+     }
+     EncryptionPolicy ce_policy;
+-    if (!install_storage_key(DATA_MNT_POINT, s_data_options, ce_key, &ce_policy)) return false;
++    if (!install_storage_key(DATA_MNT_POINT, s_data_options, ce_key, &ce_policy)) {
++        printf("create_ce_key: user %d install_storage_key failed errno=%d\n", (int)user_id, errno);
++        return false;
++    }
+     s_ce_policies[user_id].internal = ce_policy;
++    printf("create_ce_key: user %d ok\n", (int)user_id);
+     LOG(INFO) << "Created CE key for user " << user_id;
+     return true;
+ }
+@@ -443,8 +463,10 @@ static bool is_numeric(const char* name) {
+ 
+ static bool load_all_de_keys() {
+     auto de_dir = user_key_dir + "/de";
++    printf("load_all_de_keys: scanning %s\n", de_dir.c_str());
+     auto dirp = std::unique_ptr<DIR, int (*)(DIR*)>(opendir(de_dir.c_str()), closedir);
+     if (!dirp) {
++        printf("load_all_de_keys: opendir %s failed errno=%d\n", de_dir.c_str(), errno);
+         PLOG(ERROR) << "Unable to read de key directory";
+         return false;
+     }
+@@ -467,13 +489,19 @@ static bool load_all_de_keys() {
+         auto key_path = de_dir + "/" + entry->d_name;
+         KeyBuffer de_key;
+         LOG(INFO) << "fscrypt::load_all_de_keys::retrieveKey";
++        printf("load_all_de_keys: user %d retrieveKey begin path=%s\n", (int)user_id, key_path.c_str());
+         if (!retrieveKey(key_path, kEmptyAuthentication, &de_key)) {
++            printf("load_all_de_keys: user %d retrieveKey failed errno=%d\n", (int)user_id, errno);
+             // This is probably a partially removed user, so ignore
+             if (user_id != 0) continue;
+             return false;
+         }
++        printf("load_all_de_keys: user %d retrieveKey ok keylen=%zu\n", (int)user_id, de_key.size());
+         EncryptionPolicy de_policy;
+-        if (!install_storage_key(DATA_MNT_POINT, s_data_options, de_key, &de_policy)) return false;
++        if (!install_storage_key(DATA_MNT_POINT, s_data_options, de_key, &de_policy)) {
++            printf("load_all_de_keys: user %d install_storage_key failed errno=%d\n", (int)user_id, errno);
++            return false;
++        }
+         const auto& [existing, is_new] = s_de_policies.insert({user_id, {de_policy, {}}});
+         if (!is_new && existing->second.internal != de_policy) {
+             LOG(ERROR) << "DE policy for user" << user_id << " changed";
+@@ -490,21 +518,33 @@ static bool load_all_de_keys() {
+ 
+ bool fscrypt_initialize_systemwide_keys() {
+     LOG(INFO) << "fscrypt_initialize_systemwide_keys";
++    printf("fscrypt_initialize_systemwide_keys: enter device_key_path=%s\n", device_key_path.c_str());
+ 
+-    if (!init_data_file_encryption_options()) return false;
++    if (!init_data_file_encryption_options()) {
++        printf("fscrypt_initialize_systemwide_keys: init_data_file_encryption_options failed errno=%d\n", errno);
++        return false;
++    }
+ 
+     EncryptionOptions options;
+-    if (!get_volume_file_encryption_options(&options)) return false;
++    if (!get_volume_file_encryption_options(&options)) {
++        printf("fscrypt_initialize_systemwide_keys: get_volume_file_encryption_options failed errno=%d\n", errno);
++        return false;
++    }
+ 
+     KeyBuffer device_key;
+ install:
++    printf("fscrypt_initialize_systemwide_keys: retrieveOrGenerateKey begin\n");
+     if (!retrieveOrGenerateKey(device_key_path, device_key_temp, kEmptyAuthentication,
+-                               makeGen(s_data_options), &device_key))
++                               makeGen(s_data_options), &device_key)) {
++        printf("fscrypt_initialize_systemwide_keys: retrieveOrGenerateKey failed errno=%d\n", errno);
+         return false;
++    }
++    printf("fscrypt_initialize_systemwide_keys: retrieveOrGenerateKey ok keylen=%zu\n", device_key.size());
+ 
+     // This initializes s_device_policy, which is a global variable so that
+     // fscrypt_init_user0() can access it later.
+     if (!install_storage_key(DATA_MNT_POINT, s_data_options, device_key, &s_device_policy)) {
++        printf("fscrypt_initialize_systemwide_keys: install_storage_key failed errno=%d retry=%d\n", errno, (int)retry);
+         if (retry) {
+             printf("Trying %s wrappedkey\n", options.use_hw_wrapped_key ? "without" : "with");
+             GetEntryForMountPoint(&fstab_default, DATA_MNT_POINT)->fs_mgr_flags.wrapped_key =
+@@ -512,32 +552,48 @@ install:
+             retry = false;
+             goto install;
+         }
++        printf("fscrypt_initialize_systemwide_keys: install_storage_key failed after retry\n");
+         return false;
+     }
+ 
+     std::string options_string;
+     if (!OptionsToString(s_device_policy.options, &options_string)) {
++        printf("fscrypt_initialize_systemwide_keys: OptionsToString failed errno=%d\n", errno);
+         LOG(ERROR) << "Unable to serialize options";
+         return false;
+     }
+     std::string options_filename = std::string(DATA_MNT_POINT) + fscrypt_key_mode;
+-    if (!android::vold::writeStringToFile(options_string, options_filename)) return false;
++    if (!android::vold::writeStringToFile(options_string, options_filename)) {
++        printf("fscrypt_initialize_systemwide_keys: write %s failed errno=%d\n", options_filename.c_str(), errno);
++        return false;
++    }
+ 
+     std::string ref_filename = std::string(DATA_MNT_POINT) + fscrypt_key_ref;
+     de_key_raw_ref = s_device_policy.key_raw_ref;
+-    if (!android::vold::writeStringToFile(s_device_policy.key_raw_ref, ref_filename)) return false;
++    if (!android::vold::writeStringToFile(s_device_policy.key_raw_ref, ref_filename)) {
++        printf("fscrypt_initialize_systemwide_keys: write %s failed errno=%d\n", ref_filename.c_str(), errno);
++        return false;
++    }
+     LOG(INFO) << "Wrote system DE key reference to:" << ref_filename;
+ 
+     KeyBuffer per_boot_key;
+-    if (!generateStorageKey(makeGen(s_data_options), &per_boot_key)) return false;
++    if (!generateStorageKey(makeGen(s_data_options), &per_boot_key)) {
++        printf("fscrypt_initialize_systemwide_keys: generateStorageKey failed errno=%d\n", errno);
++        return false;
++    }
+     EncryptionPolicy per_boot_policy;
+-    if (!install_storage_key(DATA_MNT_POINT, s_data_options, per_boot_key, &per_boot_policy))
++    if (!install_storage_key(DATA_MNT_POINT, s_data_options, per_boot_key, &per_boot_policy)) {
++        printf("fscrypt_initialize_systemwide_keys: per-boot install_storage_key failed errno=%d\n", errno);
+         return false;
++    }
+     std::string per_boot_ref_filename = std::string("/data") + fscrypt_key_per_boot_ref;
+-    if (!android::vold::writeStringToFile(per_boot_policy.key_raw_ref, per_boot_ref_filename))
++    if (!android::vold::writeStringToFile(per_boot_policy.key_raw_ref, per_boot_ref_filename)) {
++        printf("fscrypt_initialize_systemwide_keys: write %s failed errno=%d\n", per_boot_ref_filename.c_str(), errno);
+         return false;
++    }
+     LOG(INFO) << "Wrote per boot key reference to:" << per_boot_ref_filename;
+ 
++    printf("fscrypt_initialize_systemwide_keys: success\n");
+     return true;
+ }
+ 
+@@ -600,36 +656,66 @@ bool fscrypt_init_user0_done;
+ 
+ bool fscrypt_init_user0() {
+     LOG(INFO) << "fscrypt_init_user0";
++    printf("fscrypt_init_user0: enter IsFbeEnabled=%d user_key_dir=%s\n", (int)IsFbeEnabled(), user_key_dir.c_str());
+ 
+     if (IsFbeEnabled()) {
+-        if (!prepare_dir(user_key_dir, 0700, AID_ROOT, AID_ROOT)) return false;
+-        if (!prepare_dir(user_key_dir + "/ce", 0700, AID_ROOT, AID_ROOT)) return false;
+-        if (!prepare_dir(user_key_dir + "/de", 0700, AID_ROOT, AID_ROOT)) return false;
++        if (!prepare_dir(user_key_dir, 0700, AID_ROOT, AID_ROOT)) {
++            printf("fscrypt_init_user0: prepare_dir %s failed errno=%d\n", user_key_dir.c_str(), errno);
++            return false;
++        }
++        if (!prepare_dir(user_key_dir + "/ce", 0700, AID_ROOT, AID_ROOT)) {
++            printf("fscrypt_init_user0: prepare_dir %s/ce failed errno=%d\n", user_key_dir.c_str(), errno);
++            return false;
++        }
++        if (!prepare_dir(user_key_dir + "/de", 0700, AID_ROOT, AID_ROOT)) {
++            printf("fscrypt_init_user0: prepare_dir %s/de failed errno=%d\n", user_key_dir.c_str(), errno);
++            return false;
++        }
+ 
+         // Create user 0's DE and CE keys if they don't already exist.  Check
+         // each key independently, since if the first boot was interrupted it is
+         // possible that the DE key exists but the CE key does not.
+-        if (!de_key_exists(0) && !create_de_key(0, false)) return false;
+-        if (!ce_key_exists(0) && !create_ce_key(0, false)) return false;
++        bool de_exists = de_key_exists(0);
++        printf("fscrypt_init_user0: de_key_exists(0)=%d\n", (int)de_exists);
++        if (!de_exists && !create_de_key(0, false)) {
++            printf("fscrypt_init_user0: create_de_key(0) failed errno=%d\n", errno);
++            return false;
++        }
++        bool ce_exists = ce_key_exists(0);
++        printf("fscrypt_init_user0: ce_key_exists(0)=%d\n", (int)ce_exists);
++        if (!ce_exists && !create_ce_key(0, false)) {
++            printf("fscrypt_init_user0: create_ce_key(0) failed errno=%d\n", errno);
++            return false;
++        }
+ 
+         // TODO: switch to loading only DE_0 here once framework makes
+         // explicit calls to install DE keys for secondary users
+-        if (!load_all_de_keys()) return false;
++        if (!load_all_de_keys()) {
++            printf("fscrypt_init_user0: load_all_de_keys failed errno=%d\n", errno);
++            return false;
++        }
++        printf("fscrypt_init_user0: load_all_de_keys ok\n");
+     }
+ 
+     // Now that user 0's CE key has been created, we can prepare /data/data.
+-    if (!prepare_special_dirs()) return false;
++    if (!prepare_special_dirs()) {
++        printf("fscrypt_init_user0: prepare_special_dirs failed errno=%d\n", errno);
++        return false;
++    }
++    printf("fscrypt_init_user0: prepare_special_dirs ok\n");
+ 
+     // With the exception of what is done by prepare_special_dirs() above, we
+     // only prepare DE storage here, since user 0's CE key won't be installed
+     // yet unless it was just created.  The framework will prepare the user's CE
+     // storage later, once their CE key is installed.
+     if (!fscrypt_prepare_user_storage("", 0, android::os::IVold::STORAGE_FLAG_DE)) {
++        printf("fscrypt_init_user0: fscrypt_prepare_user_storage failed errno=%d\n", errno);
+         LOG(ERROR) << "Failed to prepare user 0 storage";
+         return false;
+     }
+ 
+     fscrypt_init_user0_done = true;
++    printf("fscrypt_init_user0: success\n");
+     return true;
+ }
+ 
+diff --git a/KeyStorage.cpp b/KeyStorage.cpp
+index a186c04..e660e54 100644
+--- a/KeyStorage.cpp
++++ b/KeyStorage.cpp
+@@ -335,6 +335,7 @@ static KeystoreOperation BeginKeystoreOp(Keystore& keystore, const std::string&
+ 
+     auto blob_file = dir + "/" + kFn_keymaster_key_blob;
+     LOG(INFO) << "reading blob_file: " << blob_file;
++    printf("BeginKeystoreOp: blob_file=%s\n", blob_file.c_str());
+     std::string blob_dir(kFn_keymaster_key_blob);
+     std::string temp_dir = "/tmp/" + blob_dir + "/";
+     if (TEMP_FAILURE_RETRY(mkdir(temp_dir.c_str(), 0700)) == -1) {
+@@ -353,11 +354,19 @@ static KeystoreOperation BeginKeystoreOp(Keystore& keystore, const std::string&
+ //         if (!readFileToString(upgraded_blob_file, &blob)) return KeystoreOperation();
+ //     } else {
+ //         DeleteUpgradedKey(keystore, upgraded_blob_file);
+-        if (!readFileToString(blob_file, &blob)) return KeystoreOperation();
++        if (!readFileToString(blob_file, &blob)) {
++            printf("BeginKeystoreOp: read %s failed errno=%d\n", blob_file.c_str(), errno);
++            return KeystoreOperation();
++        }
+ //     }
++    printf("BeginKeystoreOp: read blob ok bytes=%zu\n", blob.size());
+ 
+     auto opHandle = keystore.begin(blob, inParams, outParams);
+-    if (!opHandle) return opHandle;
++    if (!opHandle) {
++        printf("BeginKeystoreOp: keystore.begin failed error=%d\n", (int)opHandle.getErrorCode());
++        return opHandle;
++    }
++    printf("BeginKeystoreOp: keystore.begin ok upgraded=%d\n", (int)opHandle.getUpgradedBlob().has_value());
+ 
+     // If key blob wasn't upgraded, nothing left to do.
+     // if (!opHandle.getUpgradedBlob()) return opHandle;
+@@ -369,8 +378,10 @@ static KeystoreOperation BeginKeystoreOp(Keystore& keystore, const std::string&
+ //     }
+     LOG(INFO) << "Upgrading key: " << blob_file;
+     
+-    if (!writeStringToFile(*opHandle.getUpgradedBlob(), upgraded_blob_file))
++    if (!writeStringToFile(*opHandle.getUpgradedBlob(), upgraded_blob_file)) {
++        printf("BeginKeystoreOp: write upgraded blob %s failed errno=%d\n", upgraded_blob_file.c_str(), errno);
+         return KeystoreOperation();
++    }
+ //     if (cp_needsCheckpoint()) {
+ //         LOG(INFO) << "Wrote upgraded key to " << upgraded_blob_file
+ //                   << "; delaying commit due to checkpoint";
+@@ -416,10 +427,22 @@ static bool decryptWithKeystoreKey(Keystore& keystore, const std::string& dir,
+     auto opParams = km::AuthorizationSetBuilder()
+                             .Authorization(km::TAG_NONCE, nonce)
+                             .Authorization(km::TAG_PURPOSE, km::KeyPurpose::DECRYPT);
++    printf("decryptWithKeystoreKey: dir=%s ciphertext=%zu\n", dir.c_str(), ciphertext.size());
+     auto opHandle = BeginKeystoreOp(keystore, dir, keyParams, opParams, nullptr);
+-    if (!opHandle) return false;
+-    if (!opHandle.updateCompletely(bodyAndMac, message)) return false;
+-    if (!opHandle.finish(nullptr)) return false;
++    if (!opHandle) {
++        printf("decryptWithKeystoreKey: BeginKeystoreOp failed error=%d\n", (int)opHandle.getErrorCode());
++        return false;
++    }
++    if (!opHandle.updateCompletely(bodyAndMac, message)) {
++        printf("decryptWithKeystoreKey: update failed error=%d\n", (int)opHandle.getErrorCode());
++        return false;
++    }
++    printf("decryptWithKeystoreKey: update ok keylen=%zu\n", message->size());
++    if (!opHandle.finish(nullptr)) {
++        printf("decryptWithKeystoreKey: finish failed error=%d\n", (int)opHandle.getErrorCode());
++        return false;
++    }
++    printf("decryptWithKeystoreKey: success keylen=%zu\n", message->size());
+     return true;
+ }
+ 
+@@ -611,31 +634,52 @@ bool storeKeyAtomically(const std::string& key_path, const std::string& tmp_path
+ 
+ bool retrieveKey(const std::string& dir, const KeyAuthentication& auth, KeyBuffer* key) {
+     LOG(INFO) << "Retrieving key from keymaster";
++    printf("retrieveKey: begin dir=%s usesKeystore=%d\n", dir.c_str(), (int)auth.usesKeystore());
+     std::string version;
+-    if (!readFileToString(dir + "/" + kFn_version, &version)) return false;
++    if (!readFileToString(dir + "/" + kFn_version, &version)) {
++        printf("retrieveKey: read %s/%s failed errno=%d\n", dir.c_str(), kFn_version, errno);
++        return false;
++    }
++    printf("retrieveKey: version=%s expected=%s\n", version.c_str(), kCurrentVersion);
+     if (version != kCurrentVersion) {
++        printf("retrieveKey: version mismatch expected=%s got=%s\n", kCurrentVersion, version.c_str());
+         LOG(ERROR) << "Version mismatch, expected " << kCurrentVersion << " got " << version;
+         return false;
+     }
+     std::string secdiscardable_hash;
+-    if (!readSecdiscardable(dir + "/" + kFn_secdiscardable, &secdiscardable_hash)) return false;
++    if (!readSecdiscardable(dir + "/" + kFn_secdiscardable, &secdiscardable_hash)) {
++        printf("retrieveKey: read %s/%s failed errno=%d\n", dir.c_str(), kFn_secdiscardable, errno);
++        return false;
++    }
+     std::string appId = generateAppId(auth, secdiscardable_hash);
+     std::string encryptedMessage;
+-    if (!readFileToString(dir + "/" + kFn_encrypted_key, &encryptedMessage)) return false;
++    if (!readFileToString(dir + "/" + kFn_encrypted_key, &encryptedMessage)) {
++        printf("retrieveKey: read %s/%s failed errno=%d\n", dir.c_str(), kFn_encrypted_key, errno);
++        return false;
++    }
++    printf("retrieveKey: read encrypted_key ok bytes=%zu\n", encryptedMessage.size());
+     if (auth.usesKeystore()) {
+         Keystore keystore;
+-        if (!keystore) return false;
++        if (!keystore) {
++            printf("retrieveKey: keystore2 unavailable\n");
++            return false;
++        }
+         km::AuthorizationSet keyParams = beginParams(appId);
+         if (!decryptWithKeystoreKey(keystore, dir, keyParams, encryptedMessage, key)) {
++            printf("retrieveKey: decryptWithKeystoreKey failed\n");
+             LOG(ERROR) << "decryptWithKeystoreKey failed";
+             return false;
+         }
++        printf("retrieveKey: decryptWithKeystoreKey ok keylen=%zu\n", key->size());
+     } else {
+         if (!decryptWithoutKeystore(appId, encryptedMessage, key)) {
++            printf("retrieveKey: decryptWithoutKeystore failed\n");
+             LOG(ERROR) << "decryptWithoutKeystore failed";
+             return false;
+         }
++        printf("retrieveKey: decryptWithoutKeystore ok keylen=%zu\n", key->size());
+     }
++    printf("retrieveKey: success dir=%s\n", dir.c_str());
+     return true;
+ }
+ 
+diff --git a/KeyUtil.cpp b/KeyUtil.cpp
+index 7cad609..a9d210d 100644
+--- a/KeyUtil.cpp
++++ b/KeyUtil.cpp
+@@ -21,8 +21,10 @@
+ #include <string>
+ #include <thread>
+ 
++#include <errno.h>
+ #include <fcntl.h>
+ #include <linux/fscrypt.h>
++#include <stdio.h>
+ #include <openssl/sha.h>
+ #include <sys/ioctl.h>
+ 
+@@ -298,17 +300,31 @@ bool evictKey(const std::string& mountpoint, const EncryptionPolicy& policy) {
+ bool retrieveOrGenerateKey(const std::string& key_path, const std::string& tmp_path,
+                            const KeyAuthentication& key_authentication, const KeyGeneration& gen,
+                            KeyBuffer* key) {
+-    if (pathExists(key_path)) {
++    bool exists = pathExists(key_path);
++    printf("retrieveOrGenerateKey: key_path=%s exists=%d allow_gen=%d\n", key_path.c_str(), (int)exists, (int)gen.allow_gen);
++    if (exists) {
+         LOG(INFO) << "Key exists, using: " << key_path;
+-        if (!retrieveKey(key_path, key_authentication, key)) return false;
++        if (!retrieveKey(key_path, key_authentication, key)) {
++            printf("retrieveOrGenerateKey: retrieveKey failed key_path=%s\n", key_path.c_str());
++            return false;
++        }
++        printf("retrieveOrGenerateKey: retrieveKey ok keylen=%zu\n", key->size());
+     } else {
+         if (!gen.allow_gen) {
++            printf("retrieveOrGenerateKey: no key found and generation disallowed key_path=%s\n", key_path.c_str());
+             LOG(ERROR) << "No key found in " << key_path;
+             return false;
+         }
+         LOG(INFO) << "Creating new key in " << key_path;
+-        if (!generateStorageKey(gen, key)) return false;
+-        if (!storeKeyAtomically(key_path, tmp_path, key_authentication, *key)) return false;
++        if (!generateStorageKey(gen, key)) {
++            printf("retrieveOrGenerateKey: generateStorageKey failed errno=%d\n", errno);
++            return false;
++        }
++        if (!storeKeyAtomically(key_path, tmp_path, key_authentication, *key)) {
++            printf("retrieveOrGenerateKey: storeKeyAtomically failed errno=%d\n", errno);
++            return false;
++        }
++        printf("retrieveOrGenerateKey: generated and stored key keylen=%zu\n", key->size());
+     }
+     return true;
+ }
+diff --git a/Keystore.cpp b/Keystore.cpp
+index 62bbe67..47c95ed 100644
+--- a/Keystore.cpp
++++ b/Keystore.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include <android-base/logging.h>
+ 
++#include <stdio.h>
++
+ #include <aidl/android/hardware/security/keymint/SecurityLevel.h>
+ #include <aidl/android/security/maintenance/IKeystoreMaintenance.h>
+ #include <aidl/android/system/keystore2/Domain.h>
+@@ -52,13 +54,18 @@ static void zeroize_vector(std::vector<uint8_t>& vec) {
+ }
+ 
+ static bool logKeystore2ExceptionIfPresent(::ndk::ScopedAStatus& rc, const std::string& func_name) {
+-    if (rc.isOk()) return false;
++    if (rc.isOk()) {
++        printf("keystore2: %s ok\n", func_name.c_str());
++        return false;
++    }
+ 
+     auto exception_code = rc.getExceptionCode();
+     if (exception_code == EX_SERVICE_SPECIFIC) {
++        printf("keystore2: %s service specific error=%d\n", func_name.c_str(), rc.getServiceSpecificError());
+         LOG(ERROR) << "keystore2 Keystore " << func_name
+                    << " returned service specific error: " << rc.getServiceSpecificError();
+     } else {
++        printf("keystore2: %s communication error=%d\n", func_name.c_str(), (int)exception_code);
+         LOG(ERROR) << "keystore2 Communication with Keystore " << func_name
+                    << " failed error: " << exception_code;
+     }
+@@ -67,7 +74,11 @@ static bool logKeystore2ExceptionIfPresent(::ndk::ScopedAStatus& rc, const std::
+ 
+ bool KeystoreOperation::updateCompletely(const char* input, size_t inputLen,
+                                          const std::function<void(const char*, size_t)> consumer) {
+-    if (!ks2Operation) return false;
++    if (!ks2Operation) {
++        printf("KeystoreOperation::update: no operation\n");
++        return false;
++    }
++    printf("KeystoreOperation::update: begin len=%zu\n", inputLen);
+ 
+     while (inputLen != 0) {
+         size_t currLen = std::min(inputLen, UPDATE_INPUT_MAX_SIZE);
+@@ -90,16 +101,22 @@ bool KeystoreOperation::updateCompletely(const char* input, size_t inputLen,
+ bool KeystoreOperation::finish(std::string* output) {
+     std::optional<std::vector<uint8_t>> out_vec;
+ 
+-    if (!ks2Operation) return false;
++    if (!ks2Operation) {
++        printf("KeystoreOperation::finish: no operation\n");
++        return false;
++    }
++    printf("KeystoreOperation::finish: begin\n");
+ 
+     auto rc = ks2Operation->finish(std::nullopt, std::nullopt, &out_vec);
+     if (logKeystore2ExceptionIfPresent(rc, "finish")) {
++        printf("KeystoreOperation::finish: failed\n");
+         ks2Operation = nullptr;
+         return false;
+     }
+ 
+     if (output) *output = std::string(out_vec->begin(), out_vec->end());
+ 
++    printf("KeystoreOperation::finish: ok out=%zu\n", out_vec ? out_vec->size() : 0);
+     return true;
+ }
+ 
+@@ -108,9 +125,11 @@ Keystore::Keystore() {
+     auto keystore2Service = ks2::IKeystoreService::fromBinder(binder);
+ 
+     if (!keystore2Service) {
++        printf("Keystore: unable to connect to keystore2 service\n");
+         LOG(ERROR) << "Vold unable to connect to keystore2.";
+         return;
+     }
++    printf("Keystore: connected to keystore2 service\n");
+ 
+     /*
+      * There are only two options available to vold for the SecurityLevel: TRUSTED_ENVIRONMENT (TEE)
+@@ -121,10 +140,15 @@ Keystore::Keystore() {
+      * a TEE instance when there isn't a TEE instance available, but in that case, a STRONGBOX
+      * instance won't be available either, so we'll still be doing the best we can.
+      */
++    printf("Keystore: getSecurityLevel TEE begin\n");
+     auto rc = keystore2Service->getSecurityLevel(km::SecurityLevel::TRUSTED_ENVIRONMENT,
+                                                  &securityLevel);
+-    if (logKeystore2ExceptionIfPresent(rc, "getSecurityLevel"))
++    if (logKeystore2ExceptionIfPresent(rc, "getSecurityLevel")) {
++        printf("Keystore: getSecurityLevel TEE failed\n");
+         LOG(ERROR) << "Vold unable to get security level from keystore2.";
++    } else {
++        printf("Keystore: getSecurityLevel TEE ok\n");
++    }
+ }
+ 
+ bool Keystore::generateKey(const km::AuthorizationSet& inParams, std::string* key) {
+@@ -205,15 +229,21 @@ KeystoreOperation Keystore::begin(const std::string& key, const km::Authorizatio
+             std::optional<std::vector<uint8_t>>(std::vector<uint8_t>(key.begin(), key.end()));
+ 
+     ks2::CreateOperationResponse cor;
++    printf("Keystore::begin: createOperation begin blob=%zu params=%zu\n", key.size(), inParams.vector_data().size());
+     auto rc = securityLevel->createOperation(keyDesc, inParams.vector_data(), false, &cor);
+     if (logKeystore2ExceptionIfPresent(rc, "createOperation")) {
+-        if (rc.getExceptionCode() == EX_SERVICE_SPECIFIC)
++        if (rc.getExceptionCode() == EX_SERVICE_SPECIFIC) {
++            printf("Keystore::begin: createOperation keymint error=%d\n", rc.getServiceSpecificError());
+             return KeystoreOperation((km::ErrorCode)rc.getServiceSpecificError());
+-        else
++        } else {
++            printf("Keystore::begin: createOperation transport error=%d\n", (int)rc.getExceptionCode());
+             return KeystoreOperation();
++        }
+     }
++    printf("Keystore::begin: createOperation ok hasOperation=%d\n", (int)(cor.iOperation != nullptr));
+ 
+     if (!cor.iOperation) {
++        printf("Keystore::begin: createOperation returned no operation\n");
+         LOG(ERROR) << "keystore2 createOperation didn't return an operation";
+         return KeystoreOperation();
+     }

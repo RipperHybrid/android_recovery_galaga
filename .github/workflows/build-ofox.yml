@@ -166,6 +166,13 @@ jobs:
           git -C ofox/bootable/recovery apply --verbose "$PATCH"
           grep -n "Decrypt readiness" ofox/bootable/recovery/partitionmanager.cpp
 
+      - name: Patch vold decrypt logging
+        run: |
+          set -eo pipefail
+          PATCH="$GITHUB_WORKSPACE/ofox/device/nothing/${DEVICE}/recovery/patches/0002-vold-decrypt-logging.patch"
+          git -C ofox/system/vold apply --verbose "$PATCH"
+          grep -n "fscrypt_init_user0: enter" ofox/system/vold/FsCrypt.cpp
+
       - name: Debug synced tree
         run: |
           set -x
