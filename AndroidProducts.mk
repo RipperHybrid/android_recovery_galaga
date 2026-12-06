@@ -18,9 +18,7 @@
 #
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/fox_Galaga.mk \
-    $(LOCAL_DIR)/twrp_Galaga.mk
+    $(LOCAL_DIR)/fox_Galaga.mk
 
 COMMON_LUNCH_CHOICES := \
-    fox_Galaga-ap2a-eng \
-    twrp_Galaga-ap2a-eng
+    fox_Galaga-ap2a-eng

@@ -22,6 +22,7 @@ on post-fs && property:sys.usb.configfs=1
 
 on boot
     exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
+    start galaga-flashlight
 
 on property:sys.usb.config=none && property:sys.usb.configfs=1
     write /config/usb_gadget/g1/UDC "none"
@@ -135,4 +136,12 @@ service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-ser
     user system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
     disabled
+    seclabel u:r:recovery:s0
+
+# Expose MTK flashlight_core as the <path>/brightness interface OrangeFox
+# expects. Runs until shutdown; see galaga_flashlight.sh.
+service galaga-flashlight /system/bin/sh /system/bin/galaga_flashlight.sh
+    user root
+    group root
+    oneshot
     seclabel u:r:recovery:s0
