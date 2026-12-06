@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-DEVICE_PATH := device/nothing/Galaga
-KERNEL_PATH := device/nothing/Galaga/prebuilt
+DEVICE_PATH := device/nothing/galaga
+KERNEL_PATH := device/nothing/galaga/prebuilt
 
 # For building with minimal manifest
 ALLOW_MISSING_DEPENDENCIES := true
@@ -47,7 +47,7 @@ TARGET_2ND_CPU_VARIANT_RUNTIME := cortex-a55
 OVERRIDE_TARGET_FLATTEN_APEX := true
 
 # Bootloader
-TARGET_BOOTLOADER_BOARD_NAME := Galaga
+TARGET_BOOTLOADER_BOARD_NAME := galaga
 TARGET_NO_BOOTLOADER := true
 
 # Resolution
@@ -59,6 +59,7 @@ TARGET_SCREEN_DENSITY := 420
 
 # Debug
 TWRP_INCLUDE_LOGCAT := true
+TARGET_USES_LOGD := true
 TWRP_USES_LOGD := true
 
 # Kernel
@@ -141,7 +142,7 @@ TARGET_USERIMAGES_USE_F2FS := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/recovery.fstab
 
 # Crypto: FBE (file-based) v2 + metadata encryption (dm-default-key).
-# Galaga uses an AIDL Trustonic KeyMint 3.0 / Gatekeeper stack; the TEE
+# galaga uses an AIDL Trustonic KeyMint 3.0 / Gatekeeper stack; the TEE
 # userspace is brought up from init.recovery.mt6878.rc.
 BOARD_USES_METADATA_PARTITION := true
 TW_INCLUDE_CRYPTO := true
@@ -165,8 +166,10 @@ TW_EXTRA_LANGUAGES :=
 TW_INCLUDE_NTFS_3G :=
 TW_EXCLUDE_TZDATA := true
 TW_EXCLUDE_LPDUMP := true
+TW_EXCLUDE_APEX := true
 TW_SCREEN_BLANK_ON_BOOT := true
-TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/power_supply/battery/temprature"
+TW_NO_HAPTICS := true
+TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone7/temp"
 TW_USE_LEGACY_BATTERY_SERVICES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
 TW_USE_TOOLBOX := true
