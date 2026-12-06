@@ -4,7 +4,7 @@
 
 # Data / metadata
 /metadata         f2fs        /dev/block/by-name/metadata                                          flags=display="Metadata";backup=1;wrappedkey
-/data             f2fs        /dev/block/by-name/userdata                                          flags=fileencryption=aes-256-xts:aes-256-cts:v2,keydirectory=/metadata/vold/metadata_encryption
+/data             f2fs        /dev/block/by-name/userdata                                          flags=fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized;keydirectory=/metadata/vold/metadata_encryption
 
 # Boot / AVB
 /boot             emmc        /dev/block/by-name/boot                                             flags=display="Boot";slotselect;backup=1;flashimg=1
