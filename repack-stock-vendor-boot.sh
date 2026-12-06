@@ -174,7 +174,7 @@ $mkbootimg \
     --ramdisk_type 2 --ramdisk_name recovery --vendor_ramdisk_fragment "$work/twrp.lz4" \
     --vendor_boot "$work/vendor_boot-unsigned.img"
 
-output=$product/vendor_boot-twrp-Galaga.img
+output=$product/vendor_boot-ofox-galaga.img
 cp "$work/vendor_boot-unsigned.img" "$output"
 
 # Zero-salt test AVB footer; an unlocked bootloader warns and continues.
