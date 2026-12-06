@@ -202,27 +202,26 @@ jobs:
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
-      - name: Collect image and log
+      - name: Collect image
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -eo pipefail
           mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
-          IMG="$OUT/vendor_boot-twrp-Galaga.img"
+          IMG="$OUT/vendor_boot-ofox-galaga.img"
+          OUTIMG="vendor_boot-ofox-galaga-${RUN_NUMBER}.img"
           if [ ! -f "$IMG" ]; then
             echo "Missing $IMG"
             exit 1
           fi
-          cp -v "$IMG" artifacts/
-          sha256sum -b "artifacts/vendor_boot-twrp-Galaga.img" > artifacts/SHA256SUMS
-          if [ -f ofox/build.log ]; then
-            cp -v ofox/build.log artifacts/
-          fi
+          cp -v "$IMG" "artifacts/$OUTIMG"
           ls -la artifacts
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}
+          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}-${{ github.run_number }}
           path: artifacts/*
           if-no-files-found: error
 

@@ -66,7 +66,7 @@ Minor checks
 ## Flash
 
 ```bash
-fastboot flash vendor_boot vendor_boot-twrp-Galaga.img
+fastboot flash vendor_boot vendor_boot-ofox-galaga-<run>.img
 fastboot reboot recovery
 ```
 
