@@ -51,11 +51,14 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	# Quick Backup covers slot images only, never data or firmware
 	export OF_QUICK_BACKUP_LIST="/boot;/init_boot;/vendor_boot;/dtbo;/vbmeta;/vbmeta_system;/vbmeta_vendor;"
 
+	# Behavior
+	export OF_UNMOUNT_SDCARDS_BEFORE_REBOOT=1
+	export OF_LOOP_DEVICE_ERRORS_TO_LOG=1
+
 	# Lights
 	export OF_FLASHLIGHT_ENABLE=1
 	export OF_USE_GREEN_LED=0
-	# MTK flashlight_core is bridged to this dir by galaga_flashlight.sh
-	export OF_FL_PATH1="/tmp/flashlight"
+	export OF_FL_PATH1="/tmp/flashlight" # MTK flashlight_core is bridged to this dir by galaga_flashlight.sh
 
 	# Display
 	export OF_SCREEN_H=2400
@@ -65,6 +68,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	export OF_CLOCK_POS=1
 	export OF_ALLOW_DISABLE_NAVBAR=0
 	export OF_HIDE_NOTCH=1
+	export OF_NO_SPLASH_CHANGE=1
 
 	# Tools
 	export FOX_USE_BASH_SHELL=1
@@ -73,7 +77,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	export FOX_USE_SED_BINARY=1
 	export FOX_USE_XZ_UTILS=1
 	export FOX_REPLACE_TOOLBOX_GETPROP=1
-	export FOX_USE_NANO_EDITOR=1
+	export FOX_EXCLUDE_NANO_EDITOR=1
 	export OF_ENABLE_LPTOOLS=1
 	export FOX_DELETE_AROMAFM=1
 
@@ -81,7 +85,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	export OF_KEEP_DM_VERITY=1
 	export OF_FBE_METADATA_MOUNT_IGNORE=1
 
-	# Version / maintainer (FOX_VERSION is obsolete since R11.3 and aborts the build)
+	# Version / maintainer
 	export FOX_MAINTAINER_PATCH_VERSION="1"
 	export OF_MAINTAINER="AshBorn"
 
@@ -89,6 +93,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
 	# Runtime assert workaround: list every name a ROM may assert (codename + model)
 	export FOX_TARGET_DEVICES="Galaga,A001"
 	export FOX_VIRTUAL_AB_DEVICE=1
+	export FOX_VENDOR_BOOT_RECOVERY=1
 	export OF_FORCE_PREBUILT_KERNEL=1
 
 	# Build VARs
