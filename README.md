@@ -27,8 +27,8 @@ Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and 
 - [x] Display and touch work
 - [x] Screen off/wake and brightness work
 - [x] Battery level is displayed
-- [ ] Time and date are correct
-- [ ] Screenshot works
+- [x] Time and date are correct
+- [x] Screenshot works
 - [ ] CPU temperature is displayed
 
 ### Storage & data
@@ -36,7 +36,7 @@ Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and 
 - [x] `/data` decrypts with the device lock credential
 - [x] `/metadata` mounts correctly (F2FS)
 - [x] Backup and restore work
-- [ ] MicroSD and USB OTG storage mount
+- [x] MicroSD and USB OTG storage mount
 - [x] Important partitions are listed in mount/backup
 - [x] F2FS and EXT4 volumes mount correctly
 
