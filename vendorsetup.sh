@@ -48,6 +48,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
     export FOX_AB_DEVICE=1
 
     # Behavior
+    export FOX_ALLOW_EARLY_SETTINGS_LOAD=1
     export OF_UNMOUNT_SDCARDS_BEFORE_REBOOT=1
     export OF_LOOP_DEVICE_ERRORS_TO_LOG=1
 

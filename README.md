@@ -16,12 +16,6 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 | Current | Android 16, NothingOS 4.1, `B4.1-261028-1604` |
 | Vendor | Android 14, SDK 34 |
 
-## Status
-
-Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and the exposed partitions list and mount correctly. Remaining items are tracked in the validation checklist below.
-
-## Validation
-
 ### UI
 - [x] Recovery boots
 - [x] Display and touch work
@@ -43,22 +37,36 @@ Bring-up build, validated on device. `/data` decryption, ADB, and MTP work, and 
 ### USB & ADB
 - [x] ADB is functional
 - [x] MTP export works
-- [ ] ADB sideload works
-- [ ] USB keyboard/mouse works over OTG
+- [x] ADB sideload works
+- [x] USB keyboard/mouse works over OTG
 
 
 ## Flash
 
+Recovery ships as the `recovery` fragment of `vendor_boot`. The zip and the image use the same basename, and only the extension differs.
+
+### ADB sideload (zip)
+
+Use this when recovery is already installed and booted.
+
 ```bash
-fastboot flash vendor_boot <OrangeFox-vendor_boot-image>.img
+adb reboot recovery
+adb sideload OrangeFox-R12.0_1-Unofficial-Galaga.zip
+```
+
+### Fastboot (img)
+
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked.
+
+```bash
+adb reboot bootloader
+fastboot flash vendor_boot OrangeFox-R12.0_1-Unofficial-Galaga.img
 fastboot reboot recovery
 ```
 
-CI names the repacked vendor_boot image after the generated OrangeFox zip (same basename, `.img`).
-
 ## Notes
 
-- Only safe slot images are exposed for backup/flash: `boot`, `init_boot`, `vendor_boot`, `dtbo`, `vbmeta`, `vbmeta_system`, and `vbmeta_vendor`. `metadata` is backup-only. Firmware and identity partitions are intentionally not listed.
+- Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - `FRP` appears only in Wipe > Advanced Wipe (no backup, no flash) and maps to `/dev/block/by-name/frp`.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
 - The AVB footer is a zero-salt test footer; unlocked bootloaders warn and continue.
