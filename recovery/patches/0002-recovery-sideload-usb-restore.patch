@@ -1,0 +1,68 @@
+From: OFOX-A001 <ofox-a001@localhost>
+Subject: [PATCH] recovery: restore USB after sideload without waiting on MTP
+
+adbsideload() stops MTP before the transfer and re-enables it after
+twrp_sideload() returns. twrp_sideload() saves sys.usb.state before the
+transfer and restores it afterwards, which is normally "mtp,adb".
+
+With MTP stopped, sys.usb.ffs.mtp.ready is 0. The configfs rules only set
+sys.usb.state to "mtp,adb" once sys.usb.ffs.mtp.ready is 1, and only the
+MTP daemon sets that. SetUsbConfig() then calls WaitForProperty() with no
+timeout, so the restore never finishes. The action thread never reaches
+operation_end(), the sideload page stays up, and the gadget stays unbound
+so the host loses the device until a forced reboot.
+
+Bound the wait in SetUsbConfig() and skip restoring an MTP configuration
+while MTP is stopped, leaving the gadget at none so the caller's
+Toggle_MTP() rebuilds it from a clean state.
+---
+ twrpinstall/adb_install.cpp | 20 +++++++++++++++++---
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/twrpinstall/adb_install.cpp b/twrpinstall/adb_install.cpp
+index 7682414..2282733 100644
+--- a/twrpinstall/adb_install.cpp
++++ b/twrpinstall/adb_install.cpp
+@@ -31,6 +31,7 @@
+ #include <unistd.h>
+ 
+ #include <atomic>
++#include <chrono>
+ #include <functional>
+ #include <map>
+ #include <utility>
+@@ -66,7 +67,8 @@ pid_t GetMiniAdbdPid() {
+ 
+ static bool SetUsbConfig(const std::string& state) {
+   android::base::SetProperty("sys.usb.config", state);
+-  return android::base::WaitForProperty("sys.usb.state", state);
++  return android::base::WaitForProperty("sys.usb.state", state,
++                                        std::chrono::milliseconds(5000));
+ }
+ 
+ // Parses the minadbd command in |message|; returns MinadbdCommand::kError upon errors.
+@@ -374,8 +376,20 @@ static void CreateMinadbdServiceAndExecuteCommands(
+   }
+ 
+   if (usb_state != "none") {
+-    if (!SetUsbConfig(usb_state)) {
+-      LOG(ERROR) << "Failed to set USB config to " << usb_state;
++    // adbsideload() stops MTP before the transfer and starts it again after
++    // this function returns. While MTP is stopped, sys.usb.ffs.mtp.ready is 0,
++    // so the configfs bind that sets sys.usb.state to "mtp,adb" never runs.
++    // Restoring "mtp,adb" here cannot succeed. Leave the gadget at none so the
++    // caller rebuilds the MTP configuration from a clean state.
++    std::string restore_state = usb_state;
++    if (restore_state.find("mtp") != std::string::npos &&
++        android::base::GetProperty("sys.usb.ffs.mtp.ready", "0") != "1") {
++      LOG(INFO) << "Skipping USB restore to " << usb_state << "; MTP is stopped";
++      restore_state = "none";
++    }
++    if (restore_state != "none" && !SetUsbConfig(restore_state)) {
++      LOG(ERROR) << "Failed to set USB config to " << restore_state;
++      SetUsbConfig("none");
+     }
+   }
+ 
+-- 
+2.43.0
