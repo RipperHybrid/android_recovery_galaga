@@ -5,11 +5,13 @@
 # Never write persist and never reformat the SFS.
 
 SRC=/mnt/vendor/persist/mcRegistry
-mkdir -p /mnt/vendor/persist /tmp/mcRegistry
+mkdir -p /mnt/vendor/persist /tmp/mcRegistry /persist
 
 # Mount persist read-only to read the existing registry.
 mount -t ext4 -o ro,nosuid,nodev,noatime /dev/block/by-name/persist /mnt/vendor/persist 2>/dev/null ||
 mount -t f2fs -o ro,nosuid,nodev,noatime /dev/block/by-name/persist /mnt/vendor/persist 2>/dev/null
+
+mountpoint -q /persist || mount -o bind /mnt/vendor/persist /persist 2>/dev/null
 
 if [ -d "$SRC" ]; then
     cp -R "$SRC/." /tmp/mcRegistry/ 2>/dev/null
