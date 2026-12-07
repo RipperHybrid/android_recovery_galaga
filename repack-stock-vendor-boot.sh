@@ -180,5 +180,31 @@ $avbtool add_hash_footer \
     --salt 0000000000000000000000000000000000000000000000000000000000000000 \
     --internal_release_string 'avbtool 1.2.0'
 
+zip=$(ls -1t "$product"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
+if [ -n "$zip" ]; then
+    zipwork=$work/zip
+    rm -rf "$zipwork"
+    mkdir -p "$zipwork"
+    unzip -q "$zip" -d "$zipwork"
+    patched=0
+    if [ -f "$zipwork/recovery.img" ]; then
+        cp -f "$output" "$zipwork/recovery.img"
+        echo "patched recovery.img in $(basename "$zip")"
+        patched=1
+    fi
+    if [ -f "$zipwork/vendor_ramdisk_recovery.cpio" ]; then
+        cp -f "$work/twrp.lz4" "$zipwork/vendor_ramdisk_recovery.cpio"
+        echo "patched vendor_ramdisk_recovery.cpio in $(basename "$zip")"
+        patched=1
+    fi
+    if [ "$patched" = 1 ]; then
+        find "$zipwork/META-INF" -type f -name 'update-binary' -exec chmod 755 {} + 2>/dev/null || true
+        rm -f "$zipwork/META-INF/CERT.RSA" "$zipwork/META-INF/CERT.SF" "$zipwork/META-INF/MANIFEST.MF"
+        echo "prepared $(basename "$zip") in $zipwork"
+    else
+        echo "WARNING: no patchable image/ramdisk found in $(basename "$zip")" >&2
+    fi
+fi
+
 ls -l "$output"
 sha256sum "$output"

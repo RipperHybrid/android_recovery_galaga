@@ -52,7 +52,7 @@ on property:sys.usb.ffs.ready=1 && property:sys.usb.config=mtp,adb && property:s
 # Stock init starts mobicore, tee-1-1, keymint and gatekeeper.
 # TWRP loads the vendor_boot modules and then sets twrp.modules.loaded.
 # /dev/mobicore does not exist until those modules are loaded.
-# The registry is copied to tmpfs so persist is never modified.
+# The registry and keybox are copied to tmpfs so persist is never modified.
 on property:twrp.modules.loaded=true
     # Stock vendor/etc/ueventd.rc ownership; recovery ueventd lacks it.
     chown system system /dev/mobicore
@@ -61,6 +61,8 @@ on property:twrp.modules.loaded=true
     chmod 0660 /dev/mobicore-user
     chown system system /dev/teeperf
     chmod 0660 /dev/teeperf
+    # Hold the Type-C port in dual role mode so OTG devices get VBUS.
+    start galaga-usb-drp
     # The ramdisk vendor overlay lacks files that the stock partition has.
     mount erofs /dev/block/by-name/vendor /vendor ro
     exec u:r:recovery:s0 root root -- /system/bin/galaga_tee_prep.sh
@@ -77,9 +79,10 @@ on property:ro.vendor.trustonic.ready=true
     start vendor.gatekeeper-default
 
 # Driver list and order match this ROM's stock vendor trustonic.rc.
-# mcDriverDaemon logs "Driver ... missing, ignore" for the entries the stock
-# image does not ship, so the list is kept verbatim. The SFS points at
-# /tmp/mcRegistry; persist is never written and --sfs-reformat is never used.
+# mcDriverDaemon logs "Driver ... missing, ignore" for entries this image lacks.
+# The list is kept verbatim.
+# The SFS uses the tmpfs copy under a rootfs parent.
+# The daemon rejects a tmpfs parent for partition 1.
 service mobicore /vendor/bin/mcDriverDaemon --P1 /mnt/vendor/persist/mcRegistry \
         -r /vendor/app/mcRegistry/06090000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin \
@@ -145,3 +148,11 @@ service galaga-flashlight /system/bin/sh /system/bin/galaga_flashlight.sh
     group root
     oneshot
     seclabel u:r:recovery:s0
+
+# The tcpc driver drops the port back to sink when a device detaches.
+# This helper rewrites the role so the next OTG device still gets VBUS.
+service galaga-usb-drp /system/bin/sh /system/bin/galaga_usb_drp.sh
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
