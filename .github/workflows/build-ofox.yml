@@ -142,11 +142,19 @@ jobs:
             --exclude '.ccache' \
             ./ "$DEST"/
 
-      - name: Apply recovery patches
+      - name: Verify and apply recovery patches
         run: |
           set -eo pipefail
           PATCHES="$GITHUB_WORKSPACE/ofox/device/nothing/${DEVICE}/recovery/patches"
-          for PATCH in "$PATCHES"/*.patch; do
+          shopt -s nullglob
+          patches=("$PATCHES"/*.patch)
+          if [ "${#patches[@]}" -eq 0 ]; then
+            echo "No recovery patches found in ${PATCHES}"
+            exit 1
+          fi
+          for PATCH in "${patches[@]}"; do
+            echo "Checking $PATCH"
+            git -C ofox/bootable/recovery apply --check "$PATCH"
             echo "Applying $PATCH"
             git -C ofox/bootable/recovery apply --verbose "$PATCH"
           done
