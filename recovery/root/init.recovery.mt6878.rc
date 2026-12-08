@@ -21,7 +21,14 @@ on post-fs && property:sys.usb.configfs=1
     mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=0,gid=0
 
 on boot
+    # Create MTK preloader dm nodes so update_engine can resolve preloader_raw_*.
     exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
+    wait /dev/block/mapper/pl_a 5
+    wait /dev/block/mapper/pl_b 5
+    symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
+    symlink /dev/block/mapper/pl_a /dev/block/platform/bootdevice/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/platform/bootdevice/by-name/preloader_raw_b
     start galaga-flashlight
 
 on property:sys.usb.config=none && property:sys.usb.configfs=1
@@ -66,6 +73,9 @@ on property:twrp.modules.loaded=true
     # The ramdisk vendor overlay lacks files that the stock partition has.
     mount erofs /dev/block/by-name/vendor /vendor ro
     exec u:r:recovery:s0 root root -- /system/bin/galaga_tee_prep.sh
+    # Stock bootctrl is AIDL (IBootControl/default). update_engine_sideload needs
+    # it to switch slots for A/B ZIP installs.
+    start vendor.boot-default
 
 on property:galaga.tee.registry_ok=1
     start mobicore
@@ -156,3 +166,13 @@ service galaga-usb-drp /system/bin/sh /system/bin/galaga_usb_drp.sh
     group root
     seclabel u:r:recovery:s0
     disabled
+
+# Stock AIDL boot control HAL (IBootControl/default). Needed by
+# update_engine_sideload for A/B ZIP slot switching.
+service vendor.boot-default /vendor/bin/hw/android.hardware.boot-service.mtk
+    class early_hal
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
