@@ -52,6 +52,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
     export OF_UNMOUNT_SDCARDS_BEFORE_REBOOT=1
     export OF_UNBIND_SDCARD_F2FS=1
     export OF_USE_DMCTL=1
+    export OF_USE_AIDL_BOOT_CONTROL=1
     export OF_LOOP_DEVICE_ERRORS_TO_LOG=1
 
     # Lights

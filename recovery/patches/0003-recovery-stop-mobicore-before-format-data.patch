@@ -1,0 +1,69 @@
+From: OFOX-A001 <ofox-a001@localhost>
+Subject: [PATCH] recovery: stop mobicore before Format Data
+
+On Galaga, boot-time metadata decrypt can leave Trustonic mobicore holding
+references that keep the userdata dm/f2fs instance busy. Format Data then
+fails to unmap/mkfs with EBUSY ("In use by the system!").
+
+Stop mobicore before the Format Data wipe sequence, wait for init to report
+it stopped, and abort with a clear error if it does not stop. After a
+successful format, prompt for a recovery reboot so TEE services restart.
+---
+ partitionmanager.cpp | 38 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -1961,6 +1961,38 @@
+ 	TWPartition* dat = Find_Partition_By_Path("/data");
+ 	TWPartition* metadata = Find_Partition_By_Path("/metadata");
+ 	bool ret = false;
++
++	// mobicore (Trustonic TEE) can keep FBE metadata-decrypted /data (dm userdata)
++	// busy after boot-time decrypt, causing unmap/mkfs to fail with EBUSY. Format Data
++	// is a destructive wipe path, so stop mobicore here only and wait for init to
++	// confirm it stopped before the normal unmount/wipe/format sequence.
++	{
++		std::string mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++		if (mobicore_state == "running" || mobicore_state == "restarting") {
++			LOGINFO("OF: stopping mobicore before formatting /data (state=%s)\n", mobicore_state.c_str());
++			gui_print("Stopping mobicore before formatting /data...\n");
++			android::base::SetProperty("ctl.stop", "mobicore");
++			int wait_us = 0;
++			const int timeout_us = 5000000;
++			while (wait_us < timeout_us) {
++				mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++				if (mobicore_state == "stopped" || mobicore_state.empty())
++					break;
++				usleep(100000);
++				wait_us += 100000;
++			}
++			mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++			if (mobicore_state == "running" || mobicore_state == "restarting") {
++				LOGERR("OF: mobicore did not stop (state=%s); aborting /data format\n", mobicore_state.c_str());
++				gui_print_color("error", "Could not stop mobicore. Reboot recovery and try again.\n");
++				return false;
++			}
++			LOGINFO("OF: mobicore stopped (state='%s')\n", mobicore_state.c_str());
++		} else {
++			LOGINFO("OF: mobicore not running before /data format (state='%s')\n", mobicore_state.c_str());
++		}
++	}
++
+ 	if (metadata != NULL)
+ 		metadata->UnMount(false);
+ 
+@@ -1991,6 +2023,10 @@
+ 		usleep(2048);
+ 		#endif
+ 		TWFunc::check_and_run_script(TW_FORMAT_DATA_SCRIPT, "Format Data Script");
++		gui_print("Format Data complete. Reboot recovery to restart TEE services.\n");
++	} else {
++		gui_print_color("error", "Unable to format data.\n");
++		gui_print_color("error", "If data was busy, reboot recovery and try Format Data again.\n");
+ 	}
+ 	return ret;
+ }
+
+-- 
+2.43.0
