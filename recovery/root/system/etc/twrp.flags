@@ -14,6 +14,7 @@
 /vbmeta           emmc        /dev/block/by-name/vbmeta                                           flags=display="VBMeta";slotselect;backup=1;flashimg=1
 /vbmeta_system    emmc        /dev/block/by-name/vbmeta_system                                    flags=display="VBMeta System";slotselect;backup=1;flashimg=1
 /vbmeta_vendor    emmc        /dev/block/by-name/vbmeta_vendor                                    flags=display="VBMeta Vendor";slotselect;backup=1;flashimg=1
+/super            emmc        /dev/block/by-name/super                                            flags=display="Super";flashimg=1
 /logo             emmc        /dev/block/by-name/logo                                             flags=display="Logo";slotselect
 /misc             emmc        /dev/block/by-name/misc                                             flags=display="Misc"
 
