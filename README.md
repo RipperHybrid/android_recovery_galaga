@@ -16,34 +16,11 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 | Current | Android 16, NothingOS 4.1, `B4.1-261028-1604` |
 | Vendor | Android 14, SDK 34 |
 
-### UI
-- [x] Recovery boots
-- [x] Display and touch work
-- [x] Screen off/wake and brightness work
-- [x] Battery level is displayed
-- [x] Time and date are correct
-- [x] Screenshot works
-- [x] CPU temperature is displayed
+## 📌 Status
 
-### Storage & data
-- [x] Internal storage mounts
-- [x] `/data` decrypts with the device lock credential
-- [x] `/metadata` mounts correctly (F2FS)
-- [x] Backup and restore work
-- [x] MicroSD and USB OTG storage mount
-- [x] Important partitions are listed in mount/backup
-- [x] F2FS and EXT4 volumes mount correctly
+Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). More testing is still needed. Use with caution.
 
-### USB & ADB
-- [x] ADB is functional
-- [x] MTP export works
-- [x] ADB sideload works
-- [x] USB keyboard/mouse works over OTG
-
-
-## Flash
-
-Recovery ships as the `recovery` fragment of `vendor_boot`. The zip and the image use the same basename, and only the extension differs.
+## ⚡ Flash
 
 ### ADB sideload (zip)
 
@@ -64,15 +41,39 @@ fastboot flash vendor_boot OrangeFox-R12.0_1-Unofficial-Galaga.img
 fastboot reboot recovery
 ```
 
-## Notes
+## 📝 Notes
 
+- If a ROM flash/sideload fails, `wipe-super` may be needed (you can reboot to bootloader and run it there, or do the equivalent clean-flash step in recovery).
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
-- `FRP` appears only in Wipe > Advanced Wipe (no backup, no flash) and maps to `/dev/block/by-name/frp`.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
-- The AVB footer is a zero-salt test footer; unlocked bootloaders warn and continue.
 - Vibration is a known OrangeFox 14.1 issue.
+
+## ❓ FAQ
+
+**Q: Sideload/ROM flash failed, what should I check?**
+A: A dirty/incorrect `super` state can cause this. Reboot to bootloader and run `fastboot wipe-super <super_empty.img>` (or do the equivalent clean-flash step in recovery), then retry.
+
+**Q: What should I keep handy for unbrick/recovery?**
+A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
+
+**Q: Device shows "Press Power Button To Boot" and won't boot normally?**  
+A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
+
+**Q: How do I share a recovery log for debugging?**  
+A: Pull the OrangeFox logs with ADB:
+
+```bash
+adb pull /sdcard/Fox/logs/
+```
+
+**Q: Where do I report bugs/issues?**  
+A: Share the issue with logs/details to [AshBorn](https://t.me/Ripper_Hybrid).
 
 ## Credits
 
 - OrangeFox Recovery Project and TeamWin
 - Nothing for the kernel source and firmware
+
+## 👤 Author
+
+- [**AshBorn**](https://t.me/Ripper_Hybrid)
