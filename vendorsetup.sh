@@ -89,7 +89,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
 
     # Version / maintainer
     export FOX_MAINTAINER_PATCH_VERSION="1"
-    export OF_MAINTAINER="AshBorn (@Ripper_Hybrid)"
+    export OF_MAINTAINER="AshBorn"
 
     # Virtual A/B (dynamic partitions + vendor_boot recovery)
     # Runtime assert workaround: list every name a ROM may assert (codename + model)

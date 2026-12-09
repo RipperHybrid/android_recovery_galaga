@@ -50,10 +50,10 @@ fastboot reboot recovery
 
 ## ❓ FAQ
 
-**Q: Sideload/ROM flash failed, what should I check?**
+**Q: Sideload/ROM flash failed, what should I check?**  
 A: A dirty/incorrect `super` state can cause this. Reboot to bootloader and run `fastboot wipe-super <super_empty.img>` (or do the equivalent clean-flash step in recovery), then retry.
 
-**Q: What should I keep handy for unbrick/recovery?**
+**Q: What should I keep handy for unbrick/recovery?**  
 A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
 
 **Q: Device shows "Press Power Button To Boot" and won't boot normally?**  
