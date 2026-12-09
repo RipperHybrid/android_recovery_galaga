@@ -1,4 +1,4 @@
-From: OFOX-A001 <ofox-a001@localhost>
+From: AshBorn <anishsingh5652@gmail.com>
 Subject: [PATCH] recovery: wait for TEE services with a deadline before decrypting
 
 The vendor modules that bring up the Trustonic TEE are loaded immediately

@@ -1,4 +1,4 @@
-From: OFOX-A001 <ofox-a001@localhost>
+From: AshBorn <anishsingh5652@gmail.com>
 Subject: [PATCH] recovery: keep preloader mappings during super cleanup
 
 Unmap_Super_Devices() destroys every /dev/block/mapper entry except
