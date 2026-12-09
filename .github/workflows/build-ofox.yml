@@ -87,7 +87,7 @@ jobs:
 
       - name: Set executable modes
         run: |
-          chmod 755 repack-stock-vendor-boot.sh
+          chmod 755 .github/script/repack-stock-vendor-boot.sh
           chmod 755 recovery/root/system/bin/galaga_tee_prep.sh
           chmod 755 recovery/root/vendor/bin/mcDriverDaemon
           find recovery/root/vendor/bin/hw -type f -exec chmod 755 {} +
@@ -137,7 +137,7 @@ jobs:
           set -eo pipefail
           DEST="ofox/device/nothing/${DEVICE}"
           mkdir -p "$DEST"
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'ofox' \
+          rsync -a --exclude '.git' --exclude '.github/workflows' --exclude 'ofox' \
             --exclude 'ofox-sync' --exclude 'local' --exclude 'artifacts' \
             --exclude '.ccache' \
             ./ "$DEST"/
@@ -168,7 +168,7 @@ jobs:
           set -eo pipefail
           lunch "${LUNCH}"
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
-          bash device/nothing/${DEVICE}/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
+          bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Collect outputs
         run: |
