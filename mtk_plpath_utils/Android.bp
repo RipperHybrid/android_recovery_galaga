@@ -1,7 +1,8 @@
+// Builds mtk_plpath_utils for the recovery ramdisk.
 cc_binary {
     name: "mtk_plpath_utils",
     srcs:  ["mtk_plpath_utils.cpp"],
-    recovery_available: true,
+    recovery: true,
     static_libs: [
         "libfs_mgr"
     ],

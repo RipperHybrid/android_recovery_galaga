@@ -22,7 +22,11 @@ on post-fs && property:sys.usb.configfs=1
 
 on boot
     # Create MTK preloader dm nodes so update_engine can resolve preloader_raw_*.
-    exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
+    # The binary lives in the recovery ramdisk (/system/bin), which is rootfs.
+    # The update_engine domain is enforcing and cannot exec rootfs, which made
+    # init fail with "cannot execv(...): Permission denied" (avc entrypoint).
+    # recovery is permissive, same as update_engine_sideload itself.
+    exec u:r:recovery:s0 root root -- /system/bin/mtk_plpath_utils
     wait /dev/block/mapper/pl_a 5
     wait /dev/block/mapper/pl_b 5
     symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
