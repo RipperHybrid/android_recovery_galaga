@@ -1,0 +1,25 @@
+From: OFOX-A001 <ofox-a001@localhost>
+Subject: [PATCH] recovery: keep preloader mappings during super cleanup
+
+Unmap_Super_Devices() destroys every /dev/block/mapper entry except
+userdata. That removes pl_a/pl_b, so the preloader_raw_* links keep
+pointing at reused dm minors and update_engine fails with ENOSPC.
+---
+ partitionmanager.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -4957,7 +4957,10 @@
+ 		while ((de = readdir(d)) != NULL) {
+ 			if (de->d_type == DT_LNK) {
+ 				std::string partition = de->d_name;
+-				if (strcmp(partition.c_str(),"userdata") != 0){
++				// pl_a/pl_b map preloader_raw_*; this cleanup must keep them for update_engine.
++				if (strcmp(partition.c_str(),"userdata") != 0 &&
++					strcmp(partition.c_str(),"pl_a") != 0 &&
++					strcmp(partition.c_str(),"pl_b") != 0){
+ 					LOGINFO("removing dynamic partition: %s\n", partition.c_str());
+ 					destroyed = DestroyLogicalPartition(partition);
+ 					if (!destroyed) {

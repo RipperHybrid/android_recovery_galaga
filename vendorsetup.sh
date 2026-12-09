@@ -44,7 +44,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
     export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
 
     # Device Specifics
-    export TARGET_DEVICE_ALT="A001"
+    export TARGET_DEVICE_ALT="Galaga, A001"
     export FOX_AB_DEVICE=1
 
     # Behavior
