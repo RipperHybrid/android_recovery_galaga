@@ -1,4 +1,4 @@
-From: OFOX-A001 <ofox-a001@localhost>
+From: AshBorn <anishsingh5652@gmail.com>
 Subject: [PATCH] recovery: stop mobicore before Format Data
 
 On Galaga, boot-time metadata decrypt can leave Trustonic mobicore holding

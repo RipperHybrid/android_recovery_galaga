@@ -1,4 +1,4 @@
-From: OFOX-A001 <ofox-a001@localhost>
+From: AshBorn <anishsingh5652@gmail.com>
 Subject: [PATCH] recovery: restore USB after sideload without waiting on MTP
 
 adbsideload() stops MTP before the transfer and re-enables it after
