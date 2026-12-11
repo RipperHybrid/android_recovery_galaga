@@ -81,7 +81,6 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_flashlight.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_flashlight.sh \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_usb_drp.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_usb_drp.sh \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_vbmeta_spoof.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_vbmeta_spoof.sh \
-    $(DEVICE_PATH)/recovery/root/system/bin/wipe-super:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/wipe-super \
     $(DEVICE_PATH)/recovery/root/system/etc/twrp.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags \
     $(DEVICE_PATH)/recovery/root/system/etc/vintf/manifest.xml:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/vintf/manifest.xml \
     $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root/vendor/app,$(TARGET_COPY_OUT_RECOVERY)/root/vendor/app) \

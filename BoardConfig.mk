@@ -86,9 +86,7 @@ TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/kernel
 BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilt/dtbo.img
 BOARD_PREBUILT_DTBIMAGE_DIR := $(DEVICE_PATH)/prebuilt/dtb
 
-# Recovery modules are sourced from the stock vendor_boot platform fragment by
-# .github/script/repack-stock-vendor-boot.sh. Keep only extra recovery modules
-# missing from stock under prebuilt/modules/vendor_boot.
+# Keep only extra recovery modules missing from stock under prebuilt/modules/vendor_boot.
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES_LOAD :=
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES := $(wildcard $(KERNEL_PATH)/modules/vendor_boot/*.ko)
 
