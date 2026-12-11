@@ -43,7 +43,6 @@ fastboot reboot recovery
 
 ## 📝 Notes
 
-- If a ROM flash/sideload fails, run `fastboot wipe-super <super_empty.img>` from bootloader. In recovery, you can also flash `super_empty.img` to the `Super` partition (Install Image).
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
 - Vibration is a known OrangeFox 14.1 issue.
@@ -51,7 +50,7 @@ fastboot reboot recovery
 ## ❓ FAQ
 
 **Q: Sideload/ROM flash failed, what should I check?**  
-A: A dirty/incorrect `super` state can cause this. Reboot to bootloader and run `fastboot wipe-super <super_empty.img>`. In recovery, flash the ROM's `super_empty.img` to the `Super` partition (Install Image), then retry.
+A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
 
 **Q: What should I keep handy for unbrick/recovery?**  
 A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
