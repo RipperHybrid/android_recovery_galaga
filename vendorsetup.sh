@@ -92,10 +92,10 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
     export OF_MAINTAINER="AshBorn"
 
     # Virtual A/B (dynamic partitions + vendor_boot recovery)
-    # Runtime assert workaround: list every name a ROM may assert (codename + model)
     export FOX_TARGET_DEVICES="galaga,Galaga,A001"
     export FOX_VIRTUAL_AB_DEVICE=1
     export FOX_VENDOR_BOOT_RECOVERY=1
+    export OF_NO_REFLASH_CURRENT_ORANGEFOX=1
     export OF_FORCE_PREBUILT_KERNEL=1
 
     # Build VARs
