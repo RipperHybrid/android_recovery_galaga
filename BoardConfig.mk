@@ -151,7 +151,6 @@ TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone7/temp"
 TW_USE_LEGACY_BATTERY_SERVICES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
 TW_USE_TOOLBOX := true
-TW_INCLUDE_REPACKTOOLS := true
 TW_MAX_BRIGHTNESS := 2047
 TW_NO_SCREEN_BLANK := true
 TW_CUSTOM_BATTERY_PATH := "/sys/class/power_supply/battery"
