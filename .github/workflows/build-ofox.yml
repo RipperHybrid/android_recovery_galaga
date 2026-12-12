@@ -123,6 +123,9 @@ jobs:
           git config --global user.name "ofox-ci"
           git config --global user.email "ofox-ci@users.noreply.github.com"
 
+      - name: Disk space before sync
+        run: df -h / "$GITHUB_WORKSPACE"
+
       - name: Sync OrangeFox sources
         run: |
           set -eo pipefail
@@ -130,6 +133,7 @@ jobs:
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git ofox-sync
           cd ofox-sync
           bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox"
+          df -h / "$GITHUB_WORKSPACE"
 
       - name: Place device tree
         run: |
@@ -167,6 +171,10 @@ jobs:
           set -eo pipefail
           lunch "${LUNCH}"
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
+
+      - name: Disk space after build
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
 
       - name: Collect outputs
         run: |
