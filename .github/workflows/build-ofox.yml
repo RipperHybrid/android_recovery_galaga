@@ -87,6 +87,7 @@ jobs:
 
       - name: Set executable modes
         run: |
+          chmod 755 .github/script/repack-stock-vendor-boot.sh
           chmod 755 recovery/root/system/bin/galaga_tee_prep.sh
           chmod 755 recovery/root/vendor/bin/mcDriverDaemon
           find recovery/root/vendor/bin/hw -type f -exec chmod 755 {} +
@@ -161,8 +162,8 @@ jobs:
             echo "Applying $PATCH"
             git -C ofox/bootable/recovery apply --verbose "$PATCH"
           done
-          grep -n "Decrypt readiness" ofox/bootable/recovery/partitionmanager.cpp
-          grep -n "Skipping USB restore" ofox/bootable/recovery/twrpinstall/adb_install.cpp
+          echo "Applied patches:"
+          git -C ofox/bootable/recovery diff --stat
 
       - name: Build OrangeFox
         working-directory: ofox
@@ -171,6 +172,7 @@ jobs:
           set -eo pipefail
           lunch "${LUNCH}"
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
+          bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Disk space after build
         if: always()
@@ -181,7 +183,7 @@ jobs:
           set -eo pipefail
           mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
-          IMG="$OUT/vendor_boot.img"
+          IMG="$OUT/vendor_boot-ofox-galaga.img"
           if [ ! -f "$IMG" ]; then
             echo "Missing $IMG"
             exit 1
@@ -191,26 +193,31 @@ jobs:
           if [ -n "$ZIP" ]; then
             ZIP_BASE="$(basename "$ZIP")"
             OUTIMG="${ZIP_BASE%.zip}.img"
-            cp -v "$ZIP" "artifacts/$ZIP_BASE"
           else
             echo "No OrangeFox zip found in $OUT"
-            OUTIMG="OrangeFox-Galaga-A001.img"
+            OUTIMG="$(basename "$IMG")"
           fi
           cp -v "$IMG" "artifacts/$OUTIMG"
+          echo "IMG_ARTIFACT=$OUTIMG" >> "$GITHUB_ENV"
+          if [ -n "$ZIP" ]; then
+            echo "ZIP_ARTIFACT=$ZIP_BASE" >> "$GITHUB_ENV"
+            echo "ZIP_PATH=$ZIP" >> "$GITHUB_ENV"
+          fi
           ls -la artifacts
 
       - name: Upload image artifact
         uses: actions/upload-artifact@v6
         with:
-          name: OrangeFox-Galaga-${{ env.FOX_BRANCH }}-r${{ github.run_number }}-img
+          name: ${{ env.IMG_ARTIFACT }}
           path: artifacts/*.img
           if-no-files-found: error
 
       - name: Upload zip artifact
+        if: env.ZIP_PATH != ''
         uses: actions/upload-artifact@v6
         with:
-          name: OrangeFox-R12.0_1-Unofficial-Galaga
-          path: artifacts/*.zip
+          name: ${{ env.ZIP_ARTIFACT }}
+          path: ${{ env.ZIP_PATH }}
           if-no-files-found: warn
 
       - name: Drop existing cache entry

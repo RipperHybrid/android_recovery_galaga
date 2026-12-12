@@ -1,13 +1,10 @@
 From: AshBorn <anishsingh0119@gmail.com>
 Subject: [PATCH] recovery: skip rm-rf wipe for raw emmc partitions
 
-When "use rm -rf instead of formatting" is enabled, Wipe() takes the rm-rf
-path before the emmc/blkdiscard branch. Wipe_RMRF() mounts the target and
-deletes files, which fails for raw partitions like /frp that have no
-filesystem.
-
-Keep raw emmc partitions on the block-discard path regardless of the rm-rf
-setting.
+The rm-rf path is handled before the emmc/blkdiscard branch.
+Wipe_RMRF() mounts the target and deletes files.
+Raw partitions like /frp have no filesystem, so that path fails.
+Keep raw emmc partitions on the block-discard path.
 ---
  partition.cpp | 4 +++-
  1 file changed, 3 insertions(+), 1 deletion(-)
