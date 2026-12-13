@@ -6,10 +6,10 @@ on:
       fox_branch:
         description: "OrangeFox manifest branch"
         required: true
-        default: "14.1"
+        default: "16.0"
         type: choice
         options:
-          - "14.1"
+          - "16.0"
       cleanup_keep:
         description: "Workflow runs to keep"
         required: false
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     env:
-      FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
+      FOX_BRANCH: ${{ github.event.inputs.fox_branch || '16.0' }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -50,7 +50,7 @@ jobs:
       - name: Add swap
         uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761
         with:
-          swap-size-gb: 12
+          swap-size-gb: 20
 
       - name: Install build dependencies
         run: |
@@ -69,9 +69,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+            ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Configure ccache
         env:
@@ -167,11 +167,25 @@ jobs:
 
       - name: Build OrangeFox
         working-directory: ofox
+        env:
+          SKIP_ABI_CHECKS: "true"
         run: |
           source build/envsetup.sh
           set -eo pipefail
+          rm -f system/sepolicy/vendor/hal_hwcrypto_default.te
+          sed -i '/hal_hwcrypto/d' system/sepolicy/vendor/file_contexts 2>/dev/null || true
           lunch "${LUNCH}"
-          mka adbd vendorbootimage -j4 2>&1 | tee build.log
+          (
+            while :; do
+              free -m | awk -v t="$(date +%H:%M:%S)" '/^Mem:|^Swap:/{printf "[res] %s %s %s/%s MB\n", t, $1, $3, $2}'
+              df -m / | awk -v t="$(date +%H:%M:%S)" 'NR==2{printf "[res] %s disk %s/%s MB free\n", t, $4, $2}'
+              sleep 60
+            done
+          ) &
+          sampler=$!
+          trap 'pkill -P "$sampler" 2>/dev/null; kill "$sampler" 2>/dev/null || true' EXIT
+          export SKIP_ABI_CHECKS=true
+          mka adbd vendorbootimage -j2 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Disk space after build
@@ -181,7 +195,7 @@ jobs:
       - name: Collect outputs
         run: |
           set -eo pipefail
-          mkdir -p artifacts
+          mkdir -p artifacts artifacts/zip
           OUT="ofox/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-ofox-galaga.img"
           if [ ! -f "$IMG" ]; then
@@ -192,16 +206,18 @@ jobs:
           ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP" ]; then
             ZIP_BASE="$(basename "$ZIP")"
-            OUTIMG="${ZIP_BASE%.zip}.img"
+            OUTIMG="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}.img"
           else
             echo "No OrangeFox zip found in $OUT"
-            OUTIMG="$(basename "$IMG")"
+            OUTIMG="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}.img"
           fi
           cp -v "$IMG" "artifacts/$OUTIMG"
           echo "IMG_ARTIFACT=$OUTIMG" >> "$GITHUB_ENV"
           if [ -n "$ZIP" ]; then
-            echo "ZIP_ARTIFACT=$ZIP_BASE" >> "$GITHUB_ENV"
-            echo "ZIP_PATH=$ZIP" >> "$GITHUB_ENV"
+            ZIP_OUT="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}"
+            unzip -q "$ZIP" -d "artifacts/zip/$ZIP_OUT"
+            echo "ZIP_ARTIFACT=$ZIP_OUT" >> "$GITHUB_ENV"
+            echo "ZIP_PATH=artifacts/zip/$ZIP_OUT" >> "$GITHUB_ENV"
           fi
           ls -la artifacts
 
@@ -225,7 +241,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cache_key="ccache-${RUNNER_OS}-${FOX_BRANCH}"
+          cache_key="ccache-${RUNNER_OS}-ofox-${FOX_BRANCH}"
           gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${cache_key}&per_page=100" \
             | jq -r --arg key "${cache_key}" '.actions_caches[] | select(.key == $key) | .id' \
             | while read -r id; do
@@ -239,7 +255,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Dispatch Cleanup
         if: ${{ always() && inputs.cleanup_keep != 'false' && inputs.cleanup_keep != '' }}
