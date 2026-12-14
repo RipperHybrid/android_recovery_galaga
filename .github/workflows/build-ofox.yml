@@ -69,9 +69,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+            ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Configure ccache
         env:
@@ -181,7 +181,7 @@ jobs:
       - name: Collect outputs
         run: |
           set -eo pipefail
-          mkdir -p artifacts
+          mkdir -p artifacts artifacts/zip
           OUT="ofox/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-ofox-galaga.img"
           if [ ! -f "$IMG" ]; then
@@ -192,16 +192,18 @@ jobs:
           ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP" ]; then
             ZIP_BASE="$(basename "$ZIP")"
-            OUTIMG="${ZIP_BASE%.zip}.img"
+            OUTIMG="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}.img"
           else
             echo "No OrangeFox zip found in $OUT"
-            OUTIMG="$(basename "$IMG")"
+            OUTIMG="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}.img"
           fi
           cp -v "$IMG" "artifacts/$OUTIMG"
           echo "IMG_ARTIFACT=$OUTIMG" >> "$GITHUB_ENV"
           if [ -n "$ZIP" ]; then
-            echo "ZIP_ARTIFACT=$ZIP_BASE" >> "$GITHUB_ENV"
-            echo "ZIP_PATH=$ZIP" >> "$GITHUB_ENV"
+            ZIP_OUT="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}"
+            unzip -q "$ZIP" -d "artifacts/zip/$ZIP_OUT"
+            echo "ZIP_ARTIFACT=$ZIP_OUT" >> "$GITHUB_ENV"
+            echo "ZIP_PATH=artifacts/zip/$ZIP_OUT" >> "$GITHUB_ENV"
           fi
           ls -la artifacts
 
@@ -225,7 +227,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cache_key="ccache-${RUNNER_OS}-${FOX_BRANCH}"
+          cache_key="ccache-${RUNNER_OS}-ofox-${FOX_BRANCH}"
           gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${cache_key}&per_page=100" \
             | jq -r --arg key "${cache_key}" '.actions_caches[] | select(.key == $key) | .id' \
             | while read -r id; do
@@ -239,7 +241,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ env.FOX_BRANCH }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Dispatch Cleanup
         if: ${{ always() && inputs.cleanup_keep != 'false' && inputs.cleanup_keep != '' }}
