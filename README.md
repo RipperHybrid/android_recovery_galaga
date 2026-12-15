@@ -18,7 +18,7 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 
 ## 📌 Status
 
-Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). More testing is still needed. Use with caution.
+Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). Use with caution.
 
 ## ⚡ Flash
 
@@ -28,16 +28,16 @@ Use this when recovery is already installed and booted.
 
 ```bash
 adb reboot recovery
-adb sideload OrangeFox-R12.0_1-Unofficial-Galaga.zip
+adb sideload OrangeFox-R12.1-Unofficial-Galaga-fox_14.1.zip
 ```
 
 ### Fastboot (img)
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked.
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Unpack the OrangeFox zip and flash the `recovery.img` from inside.
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot OrangeFox-R12.0_1-Unofficial-Galaga.img
+fastboot flash vendor_boot recovery.img
 fastboot reboot recovery
 ```
 
@@ -45,27 +45,26 @@ fastboot reboot recovery
 
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
-- Vibration is a known OrangeFox 14.1 issue.
 
 ## ❓ FAQ
 
-**Q: Sideload/ROM flash failed, what should I check?**  
+**Q: Sideload/ROM flash failed, what should I check?**
 A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
 
-**Q: What should I keep handy for unbrick/recovery?**  
+**Q: What should I keep handy for unbrick/recovery?**
 A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
 
-**Q: Device shows "Press Power Button To Boot" and won't boot normally?**  
+**Q: Device shows "Press Power Button To Boot" and won't boot normally?**
 A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
 
-**Q: How do I share a recovery log for debugging?**  
+**Q: How do I share a recovery log for debugging?**
 A: Pull the OrangeFox logs with ADB:
 
 ```bash
 adb pull /sdcard/Fox/logs/
 ```
 
-**Q: Where do I report bugs/issues?**  
+**Q: Where do I report bugs/issues?**
 A: Share the issue with logs/details to [AshBorn](https://t.me/Ripper_Hybrid).
 
 ## Credits
