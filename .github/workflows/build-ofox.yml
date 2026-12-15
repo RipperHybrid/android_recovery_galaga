@@ -1,4 +1,4 @@
-name: Build OrangeFox (Galaga)
+name: Build OrangeFox
 
 on:
   workflow_dispatch:
@@ -10,11 +10,6 @@ on:
         type: choice
         options:
           - "16.0"
-      cleanup_keep:
-        description: "Workflow runs to keep"
-        required: false
-        default: "false"
-        type: string
       use_cache:
         description: "Reuse ccache"
         required: false
@@ -186,7 +181,7 @@ jobs:
       - name: Collect outputs
         run: |
           set -eo pipefail
-          mkdir -p artifacts artifacts/zip
+          mkdir -p artifacts
           OUT="ofox/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-ofox-galaga.img"
           if [ ! -f "$IMG" ]; then
@@ -197,35 +192,29 @@ jobs:
           ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP" ]; then
             ZIP_BASE="$(basename "$ZIP")"
-            OUTIMG="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}.img"
+            ARTIFACT_NAME="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}"
           else
             echo "No OrangeFox zip found in $OUT"
-            OUTIMG="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}.img"
+            ARTIFACT_NAME="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}"
           fi
-          cp -v "$IMG" "artifacts/$OUTIMG"
-          echo "IMG_ARTIFACT=$OUTIMG" >> "$GITHUB_ENV"
+
+          ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
+          mkdir -p "$ARTIFACT_DIR"
           if [ -n "$ZIP" ]; then
-            ZIP_OUT="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}"
-            unzip -q "$ZIP" -d "artifacts/zip/$ZIP_OUT"
-            echo "ZIP_ARTIFACT=$ZIP_OUT" >> "$GITHUB_ENV"
-            echo "ZIP_PATH=artifacts/zip/$ZIP_OUT" >> "$GITHUB_ENV"
+            unzip -q "$ZIP" -d "$ARTIFACT_DIR"
           fi
-          ls -la artifacts
+          cp -v "$IMG" "$ARTIFACT_DIR/"
 
-      - name: Upload image artifact
+          echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
+          echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+          ls -la "$ARTIFACT_DIR"
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.IMG_ARTIFACT }}
-          path: artifacts/*.img
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_DIR }}
           if-no-files-found: error
-
-      - name: Upload zip artifact
-        if: env.ZIP_PATH != ''
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ env.ZIP_ARTIFACT }}
-          path: ${{ env.ZIP_PATH }}
-          if-no-files-found: warn
 
       - name: Drop existing cache entry
         if: always()
@@ -247,33 +236,3 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
-
-      - name: Dispatch Cleanup
-        if: ${{ always() && inputs.cleanup_keep != 'false' && inputs.cleanup_keep != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GHTOKEN }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          REF: ${{ github.ref_name }}
-          KEEP: ${{ inputs.cleanup_keep }}
-        run: |
-          case "${KEEP:-false}" in
-            ''|false|False|FALSE)
-              echo "Workflow-run cleanup disabled (cleanup_keep=$KEEP)"
-              exit 0
-              ;;
-            *[!0-9]*)
-              echo "::warning::cleanup_keep='$KEEP' is not a number; skipping cleanup"
-              exit 0
-              ;;
-          esac
-          keep="$KEEP"
-          [ "$keep" -ge 1 ] || keep=1
-          gh workflow run cleanup.yml --repo RipperHybrid/CI \
-            -f "cleanup=actions" \
-            -f "clean_failed=true" \
-            -f "repo=$REPO" \
-            -f "run_id=$RUN_ID" \
-            -f "branch=$REF" \
-            -f "keep=$keep" \
-          || echo "::warning::cleanup dispatch failed (build unaffected)"

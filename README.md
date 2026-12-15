@@ -28,16 +28,16 @@ Use this when recovery is already installed and booted.
 
 ```bash
 adb reboot recovery
-adb sideload OrangeFox-R12.0_1-Unofficial-Galaga.zip
+adb sideload OrangeFox-R12.1-Unofficial-Galaga-fox_16.0.zip
 ```
 
 ### Fastboot (img)
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked.
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Unpack the OrangeFox zip and flash the `recovery.img` from inside.
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot OrangeFox-R12.0_1-Unofficial-Galaga.img
+fastboot flash vendor_boot recovery.img
 fastboot reboot recovery
 ```
 
@@ -45,7 +45,6 @@ fastboot reboot recovery
 
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
-- Vibration is a known OrangeFox 14.1 issue.
 
 ## ❓ FAQ
 
