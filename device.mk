@@ -1,10 +1,9 @@
 DEVICE_PATH := device/nothing/galaga
 
 # API
-# The stock vendor is Android 14 (SDK 34, VNDK 34); keep the shipping API at the original level.
-# A PRODUCT_SHIPPING_API_LEVEL above the platform SDK trips the
-# BOARD_SYSTEMSDK_VERSIONS check in build/make/core/config.mk during lunch.
-PRODUCT_SHIPPING_API_LEVEL := 34
+# The build platform is Android 16 (SDK 36) and the stock vendor is SDK 34.
+# PRODUCT_SHIPPING_API_LEVEL is set to the Android 15 API level.
+PRODUCT_SHIPPING_API_LEVEL := 35
 PRODUCT_TARGET_VNDK_VERSION := 36
 PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
