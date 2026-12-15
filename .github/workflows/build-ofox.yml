@@ -35,7 +35,7 @@ jobs:
       USE_CCACHE: "1"
       CCACHE_DIR: /tmp/ccache
       CCACHE_EXEC: /usr/bin/ccache
-      CCACHE_MAXSIZE: 2G
+      CCACHE_MAXSIZE: 5G
       CCACHE_COMPRESS: "1"
 
     steps:
@@ -106,11 +106,11 @@ jobs:
             fi
             echo "Shallow repo init failed; retrying with original args" >&2
           elif [ "$cmd" = "sync" ]; then
-            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --jobs-network=8 --jobs-checkout=4)
+            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --depth=1 --jobs-network=16 --jobs-checkout=8)
             if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
               exit 0
             fi
-            echo "Optimized repo sync failed; retrying with original args" >&2
+            echo "Shallow optimized repo sync failed; retrying with original args" >&2
           fi
           exec "$HOME/bin/repo.real" "$@"
           WRAPPER
@@ -171,7 +171,7 @@ jobs:
           sed -i '/hal_hwcrypto/d' system/sepolicy/vendor/file_contexts 2>/dev/null || true
           lunch "${LUNCH}"
           export SKIP_ABI_CHECKS=true
-          mka adbd vendorbootimage -j2 2>&1 | tee build.log
+          mka adbd vendorbootimage -j"$(nproc)" 2>&1 | tee build.log
           bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
 
       - name: Disk space after build
@@ -202,8 +202,9 @@ jobs:
           mkdir -p "$ARTIFACT_DIR"
           if [ -n "$ZIP" ]; then
             unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+          else
+            cp -v "$IMG" "$ARTIFACT_DIR/"
           fi
-          cp -v "$IMG" "$ARTIFACT_DIR/"
 
           echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
           echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
@@ -217,7 +218,7 @@ jobs:
           if-no-files-found: error
 
       - name: Drop existing cache entry
-        if: always()
+        if: success() && inputs.use_cache
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -231,7 +232,7 @@ jobs:
               done
 
       - name: Save ccache
-        if: always()
+        if: success() && inputs.use_cache
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
