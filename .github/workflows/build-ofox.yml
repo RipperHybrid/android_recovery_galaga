@@ -58,7 +58,6 @@ jobs:
 
       - name: Checkout device tree
         uses: actions/checkout@v5
-
       - name: Restore ccache
         if: inputs.use_cache
         uses: actions/cache/restore@v6
@@ -106,11 +105,11 @@ jobs:
             fi
             echo "Shallow repo init failed; retrying with original args" >&2
           elif [ "$cmd" = "sync" ]; then
-            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --depth=1 --jobs-network=16 --jobs-checkout=8)
+            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --jobs-network=16 --jobs-checkout=8)
             if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
               exit 0
             fi
-            echo "Shallow optimized repo sync failed; retrying with original args" >&2
+            echo "Optimized repo sync failed; retrying with original args" >&2
           fi
           exec "$HOME/bin/repo.real" "$@"
           WRAPPER
