@@ -1,0 +1,235 @@
+name: Build TWRP
+
+on:
+  workflow_dispatch:
+    inputs:
+      twrp_branch:
+        description: "TWRP minimal manifest branch"
+        required: true
+        default: "twrp-14.1"
+        type: choice
+        options:
+          - "twrp-14.1"
+      use_cache:
+        description: "Reuse ccache"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: twrp-galaga-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TWRP_BRANCH: ${{ github.event.inputs.twrp_branch || 'twrp-14.1' }}
+      DEVICE: galaga
+      LUNCH: twrp_galaga-ap2a-eng
+      USE_CCACHE: "1"
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_EXEC: /usr/bin/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "1"
+
+    steps:
+      - name: Free disk space
+        uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
+
+      - name: Add swap
+        uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761
+        with:
+          swap-size-gb: 12
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl \
+            zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 libncurses-dev \
+            x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils \
+            xsltproc unzip fontconfig python3 python-is-python3 rsync ccache lz4 cpio \
+            jq bc libssl-dev openjdk-17-jdk device-tree-compiler gh
+
+      - name: Checkout device tree
+        uses: actions/checkout@v5
+
+      - name: Restore ccache
+        if: inputs.use_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-twrp-${{ env.TWRP_BRANCH }}
+          restore-keys: |
+            ccache-${{ runner.os }}-twrp-${{ env.TWRP_BRANCH }}
+
+      - name: Configure ccache
+        env:
+          USE_CACHE: ${{ inputs.use_cache }}
+        run: |
+          if [ "$USE_CACHE" != "true" ]; then
+            rm -rf "$CCACHE_DIR"
+          fi
+          mkdir -p "$CCACHE_DIR"
+          ccache --max-size="${CCACHE_MAXSIZE}"
+          ccache --set-config=compression=true
+          ccache --version
+
+      - name: Set executable modes
+        run: |
+          chmod 755 .github/script/repack-stock-vendor-boot.sh
+          chmod 755 recovery/root/system/bin/galaga_tee_prep.sh
+          chmod 755 recovery/root/vendor/bin/mcDriverDaemon
+          find recovery/root/vendor/bin/hw -type f -exec chmod 755 {} +
+
+      - name: Install repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo.real"
+          chmod a+x "$HOME/bin/repo.real"
+          cat > "$HOME/bin/repo" <<'WRAPPER'
+          #!/usr/bin/env bash
+          cmd=""
+          for arg in "$@"; do
+            case "$arg" in
+              init|sync) cmd="$arg"; break ;;
+            esac
+          done
+          if [ "$cmd" = "init" ]; then
+            if "$HOME/bin/repo.real" "$@" --depth=1; then
+              exit 0
+            fi
+            echo "Shallow repo init failed; retrying with original args" >&2
+          elif [ "$cmd" = "sync" ]; then
+            extra=(-c --no-tags --no-clone-bundle --optimized-fetch --prune --jobs-network=8 --jobs-checkout=4)
+            if "$HOME/bin/repo.real" "$@" "${extra[@]}"; then
+              exit 0
+            fi
+            echo "Optimized repo sync failed; retrying with original args" >&2
+          fi
+          exec "$HOME/bin/repo.real" "$@"
+          WRAPPER
+          chmod a+x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "twrp-ci"
+          git config --global user.email "twrp-ci@users.noreply.github.com"
+
+      - name: Disk space before sync
+        run: df -h / "$GITHUB_WORKSPACE"
+
+      - name: Sync TWRP sources
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/bin:$PATH"
+          mkdir -p twrp
+          cd twrp
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
+            -b "${TWRP_BRANCH}"
+          repo sync
+          df -h / "$GITHUB_WORKSPACE"
+
+      - name: Place device tree
+        run: |
+          set -eo pipefail
+          DEST="twrp/device/nothing/${DEVICE}"
+          mkdir -p "$DEST"
+          rsync -a --exclude '.git' --exclude '.github/workflows' --exclude 'twrp' \
+            --exclude 'local' --exclude 'artifacts' --exclude '.ccache' \
+            ./ "$DEST"/
+
+      - name: Verify and apply recovery patches
+        run: |
+          set -eo pipefail
+          PATCHES="$GITHUB_WORKSPACE/twrp/device/nothing/${DEVICE}/recovery/patches"
+          shopt -s nullglob
+          patches=("$PATCHES"/*.patch)
+          if [ "${#patches[@]}" -eq 0 ]; then
+            echo "No recovery patches found in ${PATCHES}"
+            exit 1
+          fi
+          for PATCH in "${patches[@]}"; do
+            echo "Checking $PATCH"
+            git -C twrp/bootable/recovery apply --check "$PATCH"
+            echo "Applying $PATCH"
+            git -C twrp/bootable/recovery apply --verbose "$PATCH"
+          done
+          echo "Applied patches:"
+          git -C twrp/bootable/recovery diff --stat
+
+      - name: Build TWRP
+        working-directory: twrp
+        run: |
+          source build/envsetup.sh
+          set -eo pipefail
+          lunch "${LUNCH}"
+          mka adbd vendorbootimage -j4 2>&1 | tee build.log
+          RECOVERY_NAME=twrp bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
+
+      - name: Disk space after build
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+      - name: Collect outputs
+        run: |
+          set -eo pipefail
+          mkdir -p artifacts
+          OUT="twrp/out/target/product/${DEVICE}"
+          IMG="$OUT/vendor_boot-twrp-galaga.img"
+          if [ ! -f "$IMG" ]; then
+            echo "Missing $IMG"
+            exit 1
+          fi
+
+          ZIP=$(ls -1t "$OUT"/TWRP*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP" ]; then
+            ZIP_BASE="$(basename "$ZIP")"
+            ARTIFACT_NAME="${ZIP_BASE%.zip}-${TWRP_BRANCH}"
+          else
+            echo "No TWRP zip found in $OUT"
+            ARTIFACT_NAME="$(basename "${IMG%.img}")-${TWRP_BRANCH}"
+          fi
+
+          ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
+          mkdir -p "$ARTIFACT_DIR"
+          if [ -n "$ZIP" ]; then
+            unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+          else
+            cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+          fi
+
+          echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
+          echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+          ls -la "$ARTIFACT_DIR"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_DIR }}
+          if-no-files-found: error
+
+      - name: Drop existing cache entry
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cache_key="ccache-${RUNNER_OS}-twrp-${TWRP_BRANCH}"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${cache_key}&per_page=100" \
+            | jq -r --arg key "${cache_key}" '.actions_caches[] | select(.key == $key) | .id' \
+            | while read -r id; do
+                [ -n "$id" ] || continue
+                echo "Deleting cache id $id"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" || true
+              done
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-twrp-${{ env.TWRP_BRANCH }}

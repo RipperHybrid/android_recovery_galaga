@@ -1,0 +1,130 @@
+From: AshBorn <anishsingh0119@gmail.com>
+Subject: [PATCH] recovery: wait for TEE services with a deadline before decrypting
+
+Trustonic TEE modules load just before Decrypt_Data() runs.
+Metadata decrypt blocks until KeyMint and keystore2 are up.
+A dead TEE leaves recovery on the splash screen.
+Poll both services with a 10 s deadline.
+Skip decryption on timeout so recovery reaches the UI.
+---
+ partitionmanager.cpp | 82 ++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 80 insertions(+), 2 deletions(-)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 171fecc..7a22eda 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -98,6 +98,9 @@ extern "C" {
+ 
+ #ifdef TW_INCLUDE_CRYPTO
+ // #include "crypto/fde/cryptfs.h"
++#include <android/binder_manager.h>
++#include <android/binder_auto_utils.h>
++#include <chrono>
+ #include "gui/rapidxml.hpp"
+ #include "gui/pages.hpp"
+ #ifdef TW_INCLUDE_FBE
+@@ -586,6 +589,42 @@ void TWPartitionManager::Decrypt_Data() {
+ 	#ifdef TW_INCLUDE_CRYPTO
+ 	TWPartition* Decrypt_Data = Find_Partition_By_Path("/data");
+ 	if (Decrypt_Data && Decrypt_Data->Is_Encrypted && !Decrypt_Data->Is_Decrypted) {
++#ifdef TW_INCLUDE_FBE_METADATA_DECRYPT
++#ifdef USE_FSCRYPT
++		// The vendor modules that bring up the Trustonic TEE are loaded just
++		// before this point, so mobicore, KeyMint and keystore2 have only just
++		// been started. The metadata decrypt blocks while it waits for those
++		// services, which leaves recovery on the splash screen when the TEE is
++		// not ready. Poll with a deadline and skip decryption on timeout so
++		// recovery always reaches the UI.
++		bool tee_ready = false;
++		{
++			const char* keymint_instance = "android.hardware.security.keymint.IKeyMintDevice/default";
++			const char* keystore_instance = "android.system.keystore2.IKeystoreService/default";
++			bool keymint_ready = false, keystore_ready = false;
++			std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++			do {
++				if (!keymint_ready) {
++					ndk::SpAIBinder binder(AServiceManager_getService(keymint_instance));
++					keymint_ready = binder.get() != nullptr;
++				}
++				if (!keystore_ready) {
++					ndk::SpAIBinder binder(AServiceManager_getService(keystore_instance));
++					keystore_ready = binder.get() != nullptr;
++				}
++				if (keymint_ready && keystore_ready)
++					break;
++				usleep(100000);
++			} while (std::chrono::steady_clock::now() < deadline);
++			LOGINFO("Decrypt readiness: keymint=%d keystore2=%d\n", keymint_ready, keystore_ready);
++			tee_ready = keymint_ready && keystore_ready;
++		}
++		if (!tee_ready) {
++			LOGINFO("TEE/keystore2 not ready; skipping decryption so recovery can start\n");
++			return;
++		}
++#endif
++#endif
+ 		Set_Crypto_State();
+ 		TWPartition* Key_Directory_Partition = Find_Partition_By_Path(Decrypt_Data->Key_Directory);
+ 		if (Key_Directory_Partition != nullptr)
+@@ -1761,6 +1800,39 @@ int TWPartitionManager::Wipe_Android_Secure(void) {
+ int TWPartitionManager::Format_Data(void) {
+ 	TWPartition* dat = Find_Partition_By_Path("/data");
+ 	TWPartition* metadata = Find_Partition_By_Path("/metadata");
++	bool ret = false;
++
++	// mobicore (Trustonic TEE) can keep FBE metadata-decrypted /data (dm userdata)
++	// busy after boot-time decrypt, causing unmap/mkfs to fail with EBUSY. Format Data
++	// is a destructive wipe path, so stop mobicore here only and wait for init to
++	// confirm it stopped before the normal unmount/wipe/format sequence.
++	{
++		std::string mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++		if (mobicore_state == "running" || mobicore_state == "restarting") {
++			LOGINFO("TWRP: stopping mobicore before formatting /data (state=%s)\n", mobicore_state.c_str());
++			gui_print("Stopping mobicore before formatting /data...\n");
++			android::base::SetProperty("ctl.stop", "mobicore");
++			int wait_us = 0;
++			const int timeout_us = 5000000;
++			while (wait_us < timeout_us) {
++				mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++				if (mobicore_state == "stopped" || mobicore_state.empty())
++					break;
++				usleep(100000);
++				wait_us += 100000;
++			}
++			mobicore_state = android::base::GetProperty("init.svc.mobicore", "");
++			if (mobicore_state == "running" || mobicore_state == "restarting") {
++				LOGERR("TWRP: mobicore did not stop (state=%s); aborting /data format\n", mobicore_state.c_str());
++				gui_print_color("error", "Could not stop mobicore. Reboot recovery and try again.\n");
++				return false;
++			}
++			LOGINFO("TWRP: mobicore stopped (state='%s')\n", mobicore_state.c_str());
++		} else {
++			LOGINFO("TWRP: mobicore not running before /data format (state='%s')\n", mobicore_state.c_str());
++		}
++	}
++
+ 	if (metadata != NULL)
+ 		metadata->UnMount(false);
+ 
+@@ -1775,12 +1847,18 @@ int TWPartitionManager::Format_Data(void) {
+ 			if (!Check_Pending_Merges())
+ 				return false;
+ 		}
+-		return dat->Wipe_Encryption();
++		ret = dat->Wipe_Encryption();
++		if (ret)
++			gui_print("Format Data complete. Reboot recovery to restart TEE services.\n");
++		else {
++			gui_print_color("error", "Unable to format data.\n");
++			gui_print_color("error", "If data was busy, reboot recovery and try Format Data again.\n");
++		}
+ 	} else {
+ 		gui_msg(Msg(msg::kError, "unable_to_locate=Unable to locate {1}.")("/data"));
+ 		return false;
+ 	}
+-	return false;
++	return ret;
+ }
+ 
+ int TWPartitionManager::Wipe_Media_From_Data(void) {

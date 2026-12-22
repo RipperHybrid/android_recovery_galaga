@@ -1,0 +1,9 @@
+# Build output / synced sources (never commit)
+/out/
+/twrp/
+/artifacts/
+*.log
+
+# OS cruft
+.DS_Store
+Thumbs.db

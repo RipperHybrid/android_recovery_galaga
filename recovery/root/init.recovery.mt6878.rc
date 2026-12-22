@@ -1,0 +1,177 @@
+import /init.recovery.project.rc
+
+on init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller "11201000.usb0"
+    setprop vendor.usb.controller "11201000.usb0"
+    mkdir /mnt/vendor 0755 root system
+    mkdir /mnt/vendor/persist 0771 system system
+
+on fs && property:ro.debuggable=0
+    # distinguish USB shoulde connect or not, i.e. CDP vs SDP
+    # set charging free due to it wait for USB activation
+
+on post-fs && property:sys.usb.configfs=1
+    mkdir /config/usb_gadget/g1/functions/ffs.mtp
+    write /config/usb_gadget/g1/functions/ffs.mtp/os_desc/interface.MTP/compatible_id "MTP"
+    write /config/usb_gadget/g1/os_desc/b_vendor_code 0x1
+    write /config/usb_gadget/g1/os_desc/qw_sign "MSFT100"
+    symlink /config/usb_gadget/g1/configs/b.1 /config/usb_gadget/g1/os_desc/b.1
+    mkdir /dev/usb-ffs/mtp 0770 root root
+    mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=0,gid=0
+
+on boot
+    # Spoof lock/verified-boot props before OTA install. Avoids SPL-downgrade reject (ErrorCode 51).
+    # In-memory only. Device lock state is software-spoofed.
+    exec u:r:recovery:s0 root root -- /system/bin/galaga_vbmeta_spoof.sh
+
+    # Create MTK preloader dm nodes so update_engine can resolve preloader_raw_*.
+    # The binary lives in the recovery ramdisk (/system/bin), which is rootfs.
+    # The update_engine domain is enforcing and cannot exec rootfs, which made
+    # init fail with "cannot execv(...): Permission denied" (avc entrypoint).
+    # recovery is permissive, same as update_engine_sideload itself.
+    exec u:r:recovery:s0 root root -- /system/bin/mtk_plpath_utils
+    wait /dev/block/mapper/pl_a 5
+    wait /dev/block/mapper/pl_b 5
+    symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
+    symlink /dev/block/mapper/pl_a /dev/block/platform/bootdevice/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/platform/bootdevice/by-name/preloader_raw_b
+
+on property:sys.usb.config=none && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/UDC "none"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+
+on property:sys.usb.config=adb && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/UDC "none"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+
+on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    start adbd
+
+on property:sys.usb.ffs.ready=1 && property:sys.usb.config=mtp,adb && property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/UDC "none"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/os_desc/use 1
+    write /config/usb_gadget/g1/idProduct 0x201D
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+# Stock init starts mobicore, tee-1-1, keymint and gatekeeper.
+# TWRP loads the vendor_boot modules and then sets twrp.modules.loaded.
+# /dev/mobicore does not exist until those modules are loaded.
+# The registry and keybox are copied to tmpfs so persist is never modified.
+on property:twrp.modules.loaded=true
+    # Stock vendor/etc/ueventd.rc ownership; recovery ueventd lacks it.
+    chown system system /dev/mobicore
+    chmod 0600 /dev/mobicore
+    chown system system /dev/mobicore-user
+    chmod 0660 /dev/mobicore-user
+    chown system system /dev/teeperf
+    chmod 0660 /dev/teeperf
+    # Hold the Type-C port in dual role mode so OTG devices get VBUS.
+    start galaga-usb-drp
+    # The ramdisk vendor overlay lacks files that the stock partition has.
+    mount erofs /dev/block/by-name/vendor /vendor ro
+    exec u:r:recovery:s0 root root -- /system/bin/galaga_tee_prep.sh
+    # Stock bootctrl is AIDL (IBootControl/default). update_engine_sideload needs
+    # it to switch slots for A/B ZIP installs.
+    start vendor.boot-default
+
+on property:galaga.tee.registry_ok=1
+    start mobicore
+
+on property:init.svc.mobicore=running
+    start tee-1-1
+    start vendor.keymint-trustonic
+    start vendor.gatekeeper-default
+
+on property:ro.vendor.trustonic.ready=true
+    start vendor.gatekeeper-default
+
+# Driver list and order match this ROM's stock vendor trustonic.rc.
+# mcDriverDaemon logs "Driver ... missing, ignore" for entries this image lacks.
+# The list is kept verbatim.
+# The SFS uses the tmpfs copy under a rootfs parent.
+# The daemon rejects a tmpfs parent for partition 1.
+service mobicore /vendor/bin/mcDriverDaemon --P1 /mnt/vendor/persist/mcRegistry \
+        -r /vendor/app/mcRegistry/06090000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/05120000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/05120000000000000000000000000001.drbin \
+        -r /vendor/app/mcRegistry/05160000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/020b0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/05070000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/030b0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/03100000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/030c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/031c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/032c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/033c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/034c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/035c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/036c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/037c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/40188311faf343488db888ad39496f9a.drbin \
+        -r /vendor/app/mcRegistry/070c0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/090b0000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/0f5eed3c3b5a47afacca69a84bf0efad.drbin \
+        -r /vendor/app/mcRegistry/07060000000000000000000000007169.drbin \
+        -r /vendor/app/mcRegistry/4be4f7dc1f2c11e5b5f7727283247c7f.drbin \
+        -r /vendor/app/mcRegistry/08070000000000000000000000008270.drbin \
+        -r /vendor/app/mcRegistry/07070000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/07407000000000000000000000000000.drbin \
+        -r /vendor/app/mcRegistry/9073f03a9618383bb1856eb3f990babd.drbin \
+        -r /vendor/app/mcRegistry/6b3f5fa0f8cf55a7be2582587d62d63a.drbin \
+        -r /vendor/app/mcRegistry/5020170115e016302017012521300000.drbin \
+        -r /vendor/app/mcRegistry/07210000000000000000000000000000.drbin
+    user system
+    group system
+    class core
+    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+service tee-1-1 /vendor/bin/hw/vendor.trustonic.tee@1.1-service
+    user system
+    group system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+service vendor.keymint-trustonic /vendor/bin/hw/android.hardware.security.keymint@3.0-service.trustonic
+    user system
+    group system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-service.trustonic
+    user system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+# The tcpc driver drops the port back to sink when a device detaches.
+# This helper rewrites the role so the next OTG device still gets VBUS.
+service galaga-usb-drp /system/bin/sh /system/bin/galaga_usb_drp.sh
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+
+# Stock AIDL boot control HAL (IBootControl/default). Needed by
+# update_engine_sideload for A/B ZIP slot switching.
+service vendor.boot-default /vendor/bin/hw/android.hardware.boot-service.mtk
+    class early_hal
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0

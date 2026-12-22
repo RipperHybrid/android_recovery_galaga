@@ -1,0 +1,28 @@
+From: AshBorn <anishsingh0119@gmail.com>
+Subject: [PATCH] recovery: skip rm-rf wipe for raw emmc partitions
+
+The rm-rf path is handled before the emmc/blkdiscard branch.
+TW_RM_RF_VAR is a const 1 in TWRP, so Wipe_RMRF() always runs.
+Raw partitions like /frp have no filesystem, so that path fails.
+Keep raw emmc partitions on the block-discard path.
+---
+ partition.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/partition.cpp b/partition.cpp
+index 8c53567..de8be3b 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -1811,7 +1811,11 @@ bool TWPartition::Wipe(string New_File_System) {
+ 		recreate_media = false;
+ 	} else {
+ 		DataManager::GetValue(TW_RM_RF_VAR, check);
+-		if (check || Use_Rm_Rf)
++		// rm-rf requires a mountable filesystem; raw emmc partitions (e.g. /frp) must
++		// use the block-discard path even when the global rm-rf setting is enabled.
++		if (New_File_System == "emmc")
++			wiped = BlkDiscard();
++		else if (check || Use_Rm_Rf)
+ 			wiped = Wipe_RMRF();
+ 		else if (New_File_System == "ext4")
+ 			wiped = Wipe_EXT4();
