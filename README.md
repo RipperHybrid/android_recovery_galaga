@@ -44,7 +44,8 @@ fastboot reboot recovery
 ## 📝 Notes
 
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
-- Keep `/metadata` on f2fs and never reformat the Trustonic SFS.
+- Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
+- Never format `/persist`. It holds the device security keys.
 
 ## ❓ FAQ
 
