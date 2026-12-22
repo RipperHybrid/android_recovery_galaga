@@ -130,6 +130,13 @@ jobs:
           cd twrp
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
             -b "${TWRP_BRANCH}"
+          mkdir -p .repo/local_manifests
+          cat > .repo/local_manifests/guava.xml <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <project path="external/guava" name="platform/external/guava" remote="aosp" revision="refs/tags/android-14.0.0_r67" />
+          </manifest>
+          EOF
           repo sync
           df -h / "$GITHUB_WORKSPACE"
 
