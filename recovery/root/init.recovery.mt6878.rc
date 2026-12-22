@@ -11,6 +11,15 @@ on fs && property:ro.debuggable=0
     # distinguish USB shoulde connect or not, i.e. CDP vs SDP
     # set charging free due to it wait for USB activation
 
+on post-fs
+    # OrangeFox reflashes recovery to the inactive vendor_boot slot using
+    # /dev/block/bootdevice/by-name/vendor_boot_<slot>, while galaga only
+    # exposes by-name symlinks under /dev/block/by-name.
+    mkdir /dev/block/bootdevice 0755 root root
+    mkdir /dev/block/bootdevice/by-name 0777 root root
+    symlink /dev/block/by-name/vendor_boot_a /dev/block/bootdevice/by-name/vendor_boot_a
+    symlink /dev/block/by-name/vendor_boot_b /dev/block/bootdevice/by-name/vendor_boot_b
+
 on post-fs && property:sys.usb.configfs=1
     mkdir /config/usb_gadget/g1/functions/ffs.mtp
     write /config/usb_gadget/g1/functions/ffs.mtp/os_desc/interface.MTP/compatible_id "MTP"
