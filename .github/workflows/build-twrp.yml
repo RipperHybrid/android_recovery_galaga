@@ -153,13 +153,19 @@ jobs:
             exit 1
           fi
           for PATCH in "${patches[@]}"; do
-            echo "Checking $PATCH"
-            git -C twrp/bootable/recovery apply --check "$PATCH"
-            echo "Applying $PATCH"
-            git -C twrp/bootable/recovery apply --verbose "$PATCH"
+            case "$(basename "$PATCH")" in
+              *vendor*) TARGET="twrp/vendor/twrp" ;;
+              *) TARGET="twrp/bootable/recovery" ;;
+            esac
+            echo "Checking $PATCH in $TARGET"
+            git -C "$TARGET" apply --check "$PATCH"
+            echo "Applying $PATCH to $TARGET"
+            git -C "$TARGET" apply --verbose "$PATCH"
           done
-          echo "Applied patches:"
+          echo "Applied recovery patches:"
           git -C twrp/bootable/recovery diff --stat
+          echo "Applied vendor patches:"
+          git -C twrp/vendor/twrp diff --stat
 
       - name: Build TWRP
         working-directory: twrp

@@ -1,0 +1,30 @@
+From: AshBorn <anishsingh0119@gmail.com>
+Subject: [PATCH] vendor: move twrp-depmod into the kernel install recipe
+
+TeamWin android_vendor_twrp 14.1 expands $(call twrp-depmod) at top level.
+With a prebuilt kernel and TW_LOAD_VENDOR_MODULES set, make reads recipe
+lines before the first target and fails with "commands commence before
+first target". Put the rule header above the conditionals so depmod runs
+as part of $(INSTALLED_KERNEL_TARGET).
+---
+ build/tasks/kernel.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/build/tasks/kernel.mk b/build/tasks/kernel.mk
+index 9d0ea05..0050e11 100644
+--- a/build/tasks/kernel.mk
++++ b/build/tasks/kernel.mk
+@@ -589,12 +589,12 @@ endif
+ ## Install it
+ 
+ ifeq ($(NEEDS_KERNEL_COPY),true)
++$(INSTALLED_KERNEL_TARGET): $(KERNEL_BIN)
+ ifneq ($(TW_LOAD_VENDOR_MODULES),)
+ ifdef TARGET_PREBUILT_KERNEL
+ 	$(call twrp-depmod)
+ endif
+ endif
+-$(INSTALLED_KERNEL_TARGET): $(KERNEL_BIN)
+ 	$(transform-prebuilt-to-target)
+ endif
+ 
