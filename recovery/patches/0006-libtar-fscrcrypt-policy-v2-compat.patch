@@ -9,28 +9,29 @@ TeamWin android-14.1 system/vold exposes a split v1/v2 struct API and no
 union/helpers, and bionic's uapi defines `#define fscrypt_policy
 fscrypt_policy_v1`, which breaks the old `fscrypt_policy *` usage.
 
-Adapt libtar to the android-14.1 vold API (v2 when USE_FSCRYPT_POLICY_V2 is
-defined, v1 otherwise) so it builds against the synced TWRP 14.1 sources.
+Adapt libtar to the android-14.1 vold API (v2 by default, v1 when
+USE_FSCRYPT_POLICY_V1 is defined) so it builds against the synced TWRP 14.1
+sources.
 
 ---
- libtar/append.c  | 33 ++++++++++++++++++++-----------
- libtar/block.c   | 63 ++++++++++++++++++++++++++++++++++++++++++------
- libtar/extract.c | 43 ++++++++++++++++++++++++++++---------
- libtar/libtar.h  |  7 +++++-
- 4 files changed, 115 insertions(+), 31 deletions(-)
+ libtar/append.c  | 20 +++++++++++++-----
+ libtar/block.c   | 62 +++++++++++++++++++++++++++++++++++++++++---------------
+ libtar/extract.c | 47 +++++++++++++++++++++++++++++++++++-------
+ libtar/libtar.h  |  7 ++++++-
+ 4 files changed, 107 insertions(+), 29 deletions(-)
 
 diff --git a/libtar/append.c b/libtar/append.c
-index 225ae1a..101b550 100644
+index 225ae1a..d798dba 100644
 --- a/libtar/append.c
 +++ b/libtar/append.c
 @@ -40,6 +40,11 @@
  
  #ifdef USE_FSCRYPT
  #include "fscrypt_policy.h"
-+#ifdef USE_FSCRYPT_POLICY_V2
-+#define TW_FSCRYPT_POLICY struct fscrypt_policy_v2
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +#define TW_FSCRYPT_POLICY struct fscrypt_policy_v1
++#else
++#define TW_FSCRYPT_POLICY struct fscrypt_policy_v2
 +#endif
  #endif
  
@@ -51,20 +52,20 @@ index 225ae1a..101b550 100644
 -			size = get_policy_size(t->th_buf.fep, false);
 -			hex_size = get_policy_size(t->th_buf.fep, true);
 -			descriptor = get_policy_descriptor(t->th_buf.fep);
-+#ifdef USE_FSCRYPT_POLICY_V2
-+			uint8_t *descriptor = t->th_buf.fep->master_key_identifier;
-+			size_t size = FSCRYPT_KEY_IDENTIFIER_SIZE;
-+			size_t hex_size = FSCRYPT_KEY_IDENTIFIER_HEX_SIZE;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +			uint8_t *descriptor = t->th_buf.fep->master_key_descriptor;
 +			size_t size = FS_KEY_DESCRIPTOR_SIZE;
 +			size_t hex_size = FS_KEY_DESCRIPTOR_SIZE_HEX;
++#else
++			uint8_t *descriptor = t->th_buf.fep->master_key_identifier;
++			size_t size = FSCRYPT_KEY_IDENTIFIER_SIZE;
++			size_t hex_size = FSCRYPT_KEY_IDENTIFIER_HEX_SIZE;
 +#endif
  			char user_ce[4], user_de[4], system_de[4];
  			sprintf(user_ce,"%u%s", t->th_buf.fep->version, USER_CE_FSCRYPT_POLICY);
  			sprintf(user_de,"%u%s", t->th_buf.fep->version, USER_DE_FSCRYPT_POLICY);
 diff --git a/libtar/block.c b/libtar/block.c
-index aaedc8e..52f201e 100644
+index aaedc8e..63b14c1 100644
 --- a/libtar/block.c
 +++ b/libtar/block.c
 @@ -53,6 +53,31 @@
@@ -72,26 +73,26 @@ index aaedc8e..52f201e 100644
  #define ANDROID_USER_CODE_CACHE_TAG_LEN strlen(ANDROID_USER_CODE_CACHE_TAG)
  
 +#ifdef USE_FSCRYPT
-+static uint8_t *tw_get_policy_descriptor(TW_FSCRYPT_POLICY *fep)
++static __attribute__((unused)) uint8_t *tw_get_policy_descriptor(TW_FSCRYPT_POLICY *fep)
 +{
-+#ifdef USE_FSCRYPT_POLICY_V2
-+	return fep->master_key_identifier;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +	return fep->master_key_descriptor;
++#else
++	return fep->master_key_identifier;
 +#endif
 +}
 +
-+static size_t tw_get_policy_size(const TW_FSCRYPT_POLICY *fep)
++static __attribute__((unused)) size_t tw_get_policy_size(const TW_FSCRYPT_POLICY *fep)
 +{
 +	return sizeof(*fep);
 +}
 +
 +static __attribute__((unused)) size_t tw_get_policy_desc_size(void)
 +{
-+#ifdef USE_FSCRYPT_POLICY_V2
-+	return FSCRYPT_KEY_IDENTIFIER_SIZE;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +	return FS_KEY_DESCRIPTOR_SIZE;
++#else
++	return FSCRYPT_KEY_IDENTIFIER_SIZE;
 +#endif
 +}
 +#endif
@@ -164,7 +165,7 @@ index aaedc8e..52f201e 100644
  		*nlptr = '\n';
  		ptr += sz;
 diff --git a/libtar/extract.c b/libtar/extract.c
-index be989b0..865405b 100644
+index be989b0..d4b28aa 100644
 --- a/libtar/extract.c
 +++ b/libtar/extract.c
 @@ -23,6 +23,31 @@
@@ -173,26 +174,26 @@ index be989b0..865405b 100644
  #include <sys/xattr.h>
 +
 +#ifdef USE_FSCRYPT
-+static uint8_t *tw_get_policy_descriptor(TW_FSCRYPT_POLICY *fep)
++static __attribute__((unused)) uint8_t *tw_get_policy_descriptor(TW_FSCRYPT_POLICY *fep)
 +{
-+#ifdef USE_FSCRYPT_POLICY_V2
-+	return fep->master_key_identifier;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +	return fep->master_key_descriptor;
++#else
++	return fep->master_key_identifier;
 +#endif
 +}
 +
-+static size_t tw_get_policy_size(const TW_FSCRYPT_POLICY *fep)
++static __attribute__((unused)) size_t tw_get_policy_size(const TW_FSCRYPT_POLICY *fep)
 +{
 +	return sizeof(*fep);
 +}
 +
 +static __attribute__((unused)) size_t tw_get_policy_desc_size(void)
 +{
-+#ifdef USE_FSCRYPT_POLICY_V2
-+	return FSCRYPT_KEY_IDENTIFIER_SIZE;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +	return FS_KEY_DESCRIPTOR_SIZE;
++#else
++	return FSCRYPT_KEY_IDENTIFIER_SIZE;
 +#endif
 +}
 +#endif
@@ -223,10 +224,10 @@ index be989b0..865405b 100644
 -			LOG("error looking up fscrypt policy for '%s' - %s\n", realname, descriptor);
 -			policy_lookup_error = true;
 +		{
-+#ifdef USE_FSCRYPT_POLICY_V2
-+			const uint8_t policy_type = FSCRYPT_POLICY_V2;
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +			const uint8_t policy_type = FSCRYPT_POLICY_V1;
++#else
++			const uint8_t policy_type = FSCRYPT_POLICY_V2;
 +#endif
 +			if (!lookup_ref_tar(&policy_type, &binary_policy[0])) {
 +				LOG("error looking up fscrypt policy for '%s' - %s\n", realname, descriptor);
@@ -236,17 +237,17 @@ index be989b0..865405b 100644
  		memcpy(descriptor, binary_policy, size);
  		bytes_to_hex(descriptor, size, policy_hex);
 diff --git a/libtar/libtar.h b/libtar/libtar.h
-index f42b201..29d1b45 100644
+index f42b201..2f0d9d1 100644
 --- a/libtar/libtar.h
 +++ b/libtar/libtar.h
 @@ -22,6 +22,11 @@
  
  #ifdef USE_FSCRYPT
  #include "fscrypt_policy.h"
-+#ifdef USE_FSCRYPT_POLICY_V2
-+#define TW_FSCRYPT_POLICY struct fscrypt_policy_v2
-+#else
++#ifdef USE_FSCRYPT_POLICY_V1
 +#define TW_FSCRYPT_POLICY struct fscrypt_policy_v1
++#else
++#define TW_FSCRYPT_POLICY struct fscrypt_policy_v2
 +#endif
  #endif
  
