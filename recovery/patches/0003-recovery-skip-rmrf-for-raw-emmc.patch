@@ -5,15 +5,41 @@ The rm-rf path is handled before the emmc/blkdiscard branch.
 TW_RM_RF_VAR is a const 1 in TWRP, so Wipe_RMRF() always runs.
 Raw partitions like /frp have no filesystem, so that path fails.
 Keep raw emmc partitions on the block-discard path.
+
+Also remove obsolete AOSP 14 FDE cryptfs calls from partition.cpp.
 ---
- partition.cpp | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
+ partition.cpp | 28 ++++++----------------------
+ 1 file changed, 6 insertions(+), 22 deletions(-)
 
 diff --git a/partition.cpp b/partition.cpp
-index 8c53567..de8be3b 100755
+index 8c53567..16ed8b3 100755
 --- a/partition.cpp
 +++ b/partition.cpp
-@@ -1811,7 +1811,11 @@ bool TWPartition::Wipe(string New_File_System) {
+@@ -708,22 +708,7 @@ void TWPartition::Setup_Data_Partition(bool Display_Error) {
+ 	} else if (!Mount(false)) {
+ 		if (Is_Present) {
+ 			if (Key_Directory.empty()) {
+-				set_partition_data(Use_Original_Path ? Original_Path.c_str() : Actual_Block_Device.c_str(), Crypto_Key_Location.c_str());
+-				if (cryptfs_check_footer() == 0) {
+-					Is_Encrypted = true;
+-					Is_Decrypted = false;
+-					Can_Be_Mounted = false;
+-					Current_File_System = "emmc";
+-					Setup_Image();
+-					DataManager::SetValue(TW_CRYPTO_PWTYPE, cryptfs_get_password_type());
+-					DataManager::SetValue("tw_crypto_pwtype_0", cryptfs_get_password_type());
+-					DataManager::SetValue(TW_CRYPTO_PASSWORD, "");
+-					DataManager::SetValue("tw_crypto_display", "");
+-					if (datamedia)
+-						Setup_Data_Media();
+-				} else {
+-					gui_err("mount_data_footer=Could not mount /data and unable to find crypto footer.");
+-				}
++				gui_err("mount_data_footer=Could not mount /data and unable to find crypto footer.");
+ 			} else {
+ 				Is_Encrypted = true;
+ 				Is_Decrypted = false;
+@@ -1811,7 +1796,11 @@ bool TWPartition::Wipe(string New_File_System) {
  		recreate_media = false;
  	} else {
  		DataManager::GetValue(TW_RM_RF_VAR, check);
@@ -26,3 +52,15 @@ index 8c53567..de8be3b 100755
  			wiped = Wipe_RMRF();
  		else if (New_File_System == "ext4")
  			wiped = Wipe_EXT4();
+@@ -2159,11 +2148,6 @@ bool TWPartition::Wipe_Encryption() {
+ #ifdef TW_INCLUDE_CRYPTO
+ 	if (!UnMount(true))
+ 		return false;
+-	if (Is_Decrypted && !Decrypted_Block_Device.empty()) {
+-		if (delete_crypto_blk_dev((char*)("userdata")) != 0) {
+-			LOGERR("Error deleting crypto block device, continuing anyway.\n");
+-		}
+-	}
+ #endif
+ 	Has_Data_Media = false;
+ 	Decrypted_Block_Device = "";

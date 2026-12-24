@@ -6,12 +6,15 @@ Metadata decrypt blocks until KeyMint and keystore2 are up.
 A dead TEE leaves recovery on the splash screen.
 Poll both services with a 10 s deadline.
 Skip decryption on timeout so recovery reaches the UI.
+
+Also remove obsolete AOSP 14 FDE cryptfs calls from partitionmanager.cpp;
+they no longer exist in vold and break compilation.
 ---
- partitionmanager.cpp | 82 ++++++++++++++++++++++++++++++++++++++++++++++++++--
- 1 file changed, 80 insertions(+), 2 deletions(-)
+ partitionmanager.cpp | 118 +++++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 87 insertions(+), 31 deletions(-)
 
 diff --git a/partitionmanager.cpp b/partitionmanager.cpp
-index 171fecc..7a22eda 100755
+index 171fecc..a18011f 100755
 --- a/partitionmanager.cpp
 +++ b/partitionmanager.cpp
 @@ -98,6 +98,9 @@ extern "C" {
@@ -67,7 +70,31 @@ index 171fecc..7a22eda 100755
  		Set_Crypto_State();
  		TWPartition* Key_Directory_Partition = Find_Partition_By_Path(Decrypt_Data->Key_Directory);
  		if (Key_Directory_Partition != nullptr)
-@@ -1761,6 +1800,39 @@ int TWPartitionManager::Wipe_Android_Secure(void) {
+@@ -632,18 +671,12 @@ void TWPartitionManager::Decrypt_Data() {
+ 			LOGINFO("FBE setup failed. Trying FDE...\n");
+ 			Set_Crypto_State();
+ 			Set_Crypto_Type("block");
+-			int password_type = cryptfs_get_password_type();
+-			if (password_type == CRYPT_TYPE_DEFAULT) {
+-				LOGINFO("Device is encrypted with the default password, attempting to decrypt.\n");
+-				if (Decrypt_Device("default_password") == 0) {
+-					gui_msg("decrypt_success=Successfully decrypted with default password.");
+-					DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+-				} else {
+-					gui_err("unable_to_decrypt=Unable to decrypt with default password.");
+-				}
++			LOGINFO("Device is encrypted with the default password, attempting to decrypt.\n");
++			if (Decrypt_Device("default_password") == 0) {
++				gui_msg("decrypt_success=Successfully decrypted with default password.");
++				DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+ 			} else {
+-				DataManager::SetValue("TW_CRYPTO_TYPE", password_type);
+-				DataManager::SetValue("tw_crypto_pwtype_0", password_type);
++				gui_err("unable_to_decrypt=Unable to decrypt with default password.");
+ 			}
+ 		}
+ 	}
+@@ -1761,6 +1794,39 @@ int TWPartitionManager::Wipe_Android_Secure(void) {
  int TWPartitionManager::Format_Data(void) {
  	TWPartition* dat = Find_Partition_By_Path("/data");
  	TWPartition* metadata = Find_Partition_By_Path("/metadata");
@@ -107,7 +134,7 @@ index 171fecc..7a22eda 100755
  	if (metadata != NULL)
  		metadata->UnMount(false);
  
-@@ -1775,12 +1847,18 @@ int TWPartitionManager::Format_Data(void) {
+@@ -1775,12 +1841,18 @@ int TWPartitionManager::Format_Data(void) {
  			if (!Check_Pending_Merges())
  				return false;
  		}
@@ -128,3 +155,31 @@ index 171fecc..7a22eda 100755
  }
  
  int TWPartitionManager::Wipe_Media_From_Data(void) {
+@@ -2175,25 +2247,9 @@ int TWPartitionManager::Decrypt_Device(string Password, int user_id) {
+ 		return 0;
+ 	}
+ 
++	// Legacy FDE password check (cryptfs_check_passwd) was removed from vold
++	// in Android 14; only FBE decryption is supported.
+ 	int pwret = -1;
+-	pid_t pid = fork();
+-	if (pid < 0) {
+-		LOGERR("fork failed\n");
+-		return -1;
+-	} else if (pid == 0) {
+-		// Child process
+-		char cPassword[255];
+-		strcpy(cPassword, Password.c_str());
+-		int ret = cryptfs_check_passwd(cPassword);
+-		exit(ret);
+-	} else {
+-		// Parent
+-		int status;
+-		if (TWFunc::Wait_For_Child_Timeout(pid, &status, "Decrypt", 30))
+-			pwret = -1;
+-		else
+-			pwret = WEXITSTATUS(status) ? -1 : 0;
+-	}
+ 
+ 	// Unmount any partitions that were needed for decrypt
+ 	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {

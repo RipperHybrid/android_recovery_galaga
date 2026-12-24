@@ -1,18 +1,12 @@
 From: AshBorn <anishsingh0119@gmail.com>
-Subject: [PATCH] libtar: adapt fscrypt policy handling to android-14.1 vold API
+Subject: [PATCH] libtar: support AOSP 14 split fscrypt policy v1/v2 API
 
-TeamWin android-14.1 libtar still uses the old vold fscrypt_policy union API
-(fscrypt_policy typedef, get_policy/get_policy_descriptor/fscrypt_policy_size/
-get_policy_content helpers, lookup_ref_* with the old signatures).
+TeamWin android-14.1 libtar still uses the old single fscrypt_policy API,
+while TeamWin android_system_vold android-14.1 moved it to
+fscrypt_policy.h with separate v1/v2 policy structs and functions.
 
-TeamWin android-14.1 system/vold exposes a split v1/v2 struct API and no
-union/helpers, and bionic's uapi defines `#define fscrypt_policy
-fscrypt_policy_v1`, which breaks the old `fscrypt_policy *` usage.
-
-Adapt libtar to the android-14.1 vold API (v2 by default, v1 when
-USE_FSCRYPT_POLICY_V1 is defined) so it builds against the synced TWRP 14.1
-sources.
-
+Select the v2 API by default and the v1 API when USE_FSCRYPT_POLICY_V1 is
+defined, and mark unused static helpers accordingly.
 ---
  libtar/append.c  | 20 +++++++++++++-----
  libtar/block.c   | 62 +++++++++++++++++++++++++++++++++++++++++---------------
@@ -22,7 +16,7 @@ sources.
  5 files changed, 118 insertions(+), 30 deletions(-)
 
 diff --git a/libtar/append.c b/libtar/append.c
-index 225ae1a..d798dba 100644
+index 225ae1a..d798dba 100755
 --- a/libtar/append.c
 +++ b/libtar/append.c
 @@ -40,6 +40,11 @@
@@ -66,7 +60,7 @@ index 225ae1a..d798dba 100644
  			sprintf(user_ce,"%u%s", t->th_buf.fep->version, USER_CE_FSCRYPT_POLICY);
  			sprintf(user_de,"%u%s", t->th_buf.fep->version, USER_DE_FSCRYPT_POLICY);
 diff --git a/libtar/block.c b/libtar/block.c
-index aaedc8e..63b14c1 100644
+index aaedc8e..63b14c1 100755
 --- a/libtar/block.c
 +++ b/libtar/block.c
 @@ -53,6 +53,31 @@
@@ -166,7 +160,7 @@ index aaedc8e..63b14c1 100644
  		*nlptr = '\n';
  		ptr += sz;
 diff --git a/libtar/extract.c b/libtar/extract.c
-index be989b0..d4b28aa 100644
+index be989b0..d4b28aa 100755
 --- a/libtar/extract.c
 +++ b/libtar/extract.c
 @@ -23,6 +23,31 @@
@@ -238,7 +232,7 @@ index be989b0..d4b28aa 100644
  		memcpy(descriptor, binary_policy, size);
  		bytes_to_hex(descriptor, size, policy_hex);
 diff --git a/libtar/libtar.h b/libtar/libtar.h
-index f42b201..2f0d9d1 100644
+index f42b201..2f0d9d1 100755
 --- a/libtar/libtar.h
 +++ b/libtar/libtar.h
 @@ -22,6 +22,11 @@
@@ -263,7 +257,7 @@ index f42b201..2f0d9d1 100644
  	int has_cap_data;
  	struct vfs_cap_data cap_data;
 diff --git a/libtar/output.c b/libtar/output.c
-index 3f57c83..099124d 100644
+index 3f57c83..099124d 100755
 --- a/libtar/output.c
 +++ b/libtar/output.c
 @@ -26,6 +26,11 @@
