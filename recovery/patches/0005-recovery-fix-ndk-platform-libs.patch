@@ -15,6 +15,9 @@ ramdisk:
   - android.hardware.confirmationui-V1-ndk.so (needed by keystore2 via
     libkeystore2_apc_compat.so)
   - android.security.aaid_aidl-cpp.so, android.system.suspend-V1-ndk.so
+  - android.hardware.security.keymint-V3-ndk.so,
+    android.hardware.security.rkp-V3-ndk.so (needed by keystore2/recovery
+    via libkm_compat_service.so and android.security.authorization-ndk.so)
   - system/bin/bootstrap/linker64 (ELF interpreter of AOSP 14
     /system/bin/servicemanager; without it init fails with ENOENT and
     keystore2/servicemanager crash-loop).
@@ -102,7 +105,7 @@ index f3b7160..c6c7a55 100755
          RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.security.apc-ndk.so
          RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.security.authorization-ndk.so
          RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libkeymint_support.so
-@@ -403,6 +407,13 @@ ifneq ($(TW_EXCLUDE_BASH), true)
+@@ -403,6 +407,15 @@ ifneq ($(TW_EXCLUDE_BASH), true)
      RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SYSTEM_EXT_SHARED_LIBRARIES)/libncurses.so
  endif
  
@@ -112,6 +115,8 @@ index f3b7160..c6c7a55 100755
 +RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.confirmationui-V1-ndk.so
 +RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.security.aaid_aidl-cpp.so
 +RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.system.suspend-V1-ndk.so
++RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.keymint-V3-ndk.so
++RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.rkp-V3-ndk.so
 +
  include $(CLEAR_VARS)
  LOCAL_MODULE := relink_libraries
