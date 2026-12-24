@@ -162,14 +162,14 @@ jobs:
           fi
           for PATCH in "${patches[@]}"; do
             case "$(basename "$PATCH")" in
-              *vold*) TARGET="twrp/system/vold" ;;
-              *vendor*) TARGET="twrp/vendor/twrp" ;;
-              *) TARGET="twrp/bootable/recovery" ;;
+              *vold*) TARGET="twrp/system/vold"; P=2 ;;
+              *vendor*) TARGET="twrp/vendor/twrp"; P=1 ;;
+              *) TARGET="twrp/bootable/recovery"; P=1 ;;
             esac
             echo "Checking $PATCH in $TARGET"
-            git -C "$TARGET" apply --check "$PATCH"
+            git -C "$TARGET" apply -p"$P" --check "$PATCH"
             echo "Applying $PATCH to $TARGET"
-            git -C "$TARGET" apply --verbose "$PATCH"
+            git -C "$TARGET" apply -p"$P" --verbose "$PATCH"
           done
           echo "Applied recovery patches:"
           git -C twrp/bootable/recovery diff --stat
