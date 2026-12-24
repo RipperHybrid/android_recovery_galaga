@@ -162,7 +162,7 @@ jobs:
           fi
           for PATCH in "${patches[@]}"; do
             case "$(basename "$PATCH")" in
-              *vold*) TARGET="twrp/system/vold"; P=2 ;;
+              *vold*) TARGET="twrp/system/vold"; P=3 ;;
               *vendor*) TARGET="twrp/vendor/twrp"; P=1 ;;
               *) TARGET="twrp/bootable/recovery"; P=1 ;;
             esac
