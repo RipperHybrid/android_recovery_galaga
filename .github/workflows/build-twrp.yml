@@ -162,6 +162,7 @@ jobs:
           fi
           for PATCH in "${patches[@]}"; do
             case "$(basename "$PATCH")" in
+              *vold*) TARGET="twrp/system/vold" ;;
               *vendor*) TARGET="twrp/vendor/twrp" ;;
               *) TARGET="twrp/bootable/recovery" ;;
             esac
@@ -172,6 +173,8 @@ jobs:
           done
           echo "Applied recovery patches:"
           git -C twrp/bootable/recovery diff --stat
+          echo "Applied vold patches:"
+          git -C twrp/system/vold diff --stat
           echo "Applied vendor patches:"
           git -C twrp/vendor/twrp diff --stat
 
