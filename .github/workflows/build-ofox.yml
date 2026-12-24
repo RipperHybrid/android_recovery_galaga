@@ -15,9 +15,17 @@ on:
         required: false
         default: true
         type: boolean
+      build_mode:
+        description: "Output mode"
+        required: true
+        default: "artifact"
+        type: choice
+        options:
+          - "artifact"
+          - "release"
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 concurrency:
@@ -30,6 +38,7 @@ jobs:
     timeout-minutes: 350
     env:
       FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
+      BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -39,6 +48,9 @@ jobs:
       CCACHE_COMPRESS: "1"
 
     steps:
+      - name: Record start time
+        run: echo "BUILD_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
 
@@ -176,7 +188,7 @@ jobs:
       - name: Collect outputs
         run: |
           set -eo pipefail
-          mkdir -p artifacts
+          mkdir -p artifacts release
           OUT="ofox/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-ofox-galaga.img"
           if [ ! -f "$IMG" ]; then
@@ -184,33 +196,115 @@ jobs:
             exit 1
           fi
 
+          PATCH_VERSION=$(grep -E '^[[:space:]]*export[[:space:]]+FOX_MAINTAINER_PATCH_VERSION=' vendorsetup.sh \
+            | head -n 1 \
+            | cut -d'=' -f2- \
+            | tr -d '[:space:]"'"'"'' || true)
+          if [ -z "$PATCH_VERSION" ]; then
+            echo "Could not read FOX_MAINTAINER_PATCH_VERSION from vendorsetup.sh" >&2
+            if [ "$BUILD_MODE" = "release" ]; then
+              exit 1
+            fi
+            PATCH_VERSION="0"
+          fi
+
+          SHORT_SHA="${GITHUB_SHA::7}"
           ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP" ]; then
             ZIP_BASE="$(basename "$ZIP")"
-            ARTIFACT_NAME="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}"
+            ARTIFACT_NAME="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}-${SHORT_SHA}"
           else
             echo "No OrangeFox zip found in $OUT"
-            ARTIFACT_NAME="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}"
+            if [ "$BUILD_MODE" = "release" ]; then
+              echo "ERROR: release mode requires an OrangeFox zip" >&2
+              exit 1
+            fi
+            ARTIFACT_NAME="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}-${SHORT_SHA}"
           fi
 
-          ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
-          mkdir -p "$ARTIFACT_DIR"
-          if [ -n "$ZIP" ]; then
-            unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+          RELEASE_TAG="fox_${FOX_BRANCH}-${PATCH_VERSION}"
+          RELEASE_TITLE="OrangeFox fox_${FOX_BRANCH} Build ${PATCH_VERSION} (${DEVICE})"
+
+          if [ "$BUILD_MODE" = "release" ]; then
+            RELEASE_ZIP="release/${ARTIFACT_NAME}.zip"
+            TMP_IMG="release/recovery-verify.img"
+            cp -f "$ZIP" "$RELEASE_ZIP"
+            if ! unzip -l "$ZIP" recovery.img >/dev/null 2>&1; then
+              echo "ERROR: recovery.img not found in $ZIP" >&2
+              exit 1
+            fi
+            unzip -p "$ZIP" recovery.img > "$TMP_IMG"
+            if [ ! -s "$TMP_IMG" ]; then
+              echo "ERROR: extracted recovery.img is empty" >&2
+              exit 1
+            fi
+            if ! cmp -s "$IMG" "$TMP_IMG"; then
+              echo "ERROR: extracted recovery.img does not match $IMG" >&2
+              exit 1
+            fi
+            rm -f "$TMP_IMG"
+            echo "RELEASE_ZIP=$RELEASE_ZIP" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+            echo "RELEASE_TITLE=$RELEASE_TITLE" >> "$GITHUB_ENV"
+            echo "PATCH_VERSION=$PATCH_VERSION" >> "$GITHUB_ENV"
+            ls -lh release
           else
-            cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+            ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
+            mkdir -p "$ARTIFACT_DIR"
+            if [ -n "$ZIP" ]; then
+              unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+            else
+              cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+            fi
+            echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
+            echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+            ls -la "$ARTIFACT_DIR"
           fi
-
-          echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
-          echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
-          ls -la "$ARTIFACT_DIR"
 
       - name: Upload artifact
+        if: env.BUILD_MODE == 'artifact'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_DIR }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: env.BUILD_MODE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          if [ ! -s CHANGELOG.md ]; then
+            echo "ERROR: CHANGELOG.md is missing or empty" >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $RELEASE_TAG"
+            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" --clobber
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file CHANGELOG.md
+          else
+            echo "Creating release $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes-file CHANGELOG.md
+          fi
+
+      - name: Send to Telegram
+        if: env.BUILD_MODE == 'release'
+        continue-on-error: true
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          REPO_SLUG: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -m pip install --quiet telethon cryptg || python3 -m pip install --quiet telethon
+          python3 .github/script/notify-telegram.py
 
       - name: Drop existing cache entry
         if: always()
