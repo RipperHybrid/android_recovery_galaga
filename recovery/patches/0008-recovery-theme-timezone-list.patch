@@ -1,0 +1,29 @@
+From: AshBorn <anishsingh0119@gmail.com>
+Subject: [PATCH] recovery: add half-hour timezone entry to theme list
+
+TWRP's timezone list only has whole-hour POSIX zones and relies on the
+separate offset selector for half-hour offsets.
+
+Add an explicit IST-5:30 entry to the portrait and watch themes with an
+empty DST component so setguitimezone() keeps it valid when DST is on.
+---
+ gui/theme/common/portrait.xml | 1 +
+ gui/theme/common/watch.xml    | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -3542,3 +3542,4 @@
+ 				<listitem name="{@utcp4=(UTC +4) Abu Dhabi, Tbilisi, Muscat}">WST-4;WDT</listitem>
+ 				<listitem name="{@utcp5=(UTC +5) Yekaterinburg, Islamabad}">PAKST-5;PAKDT</listitem>
++				<listitem name="{@utcp530=(UTC +5:30) India, Sri Lanka}">IST-5:30;</listitem>
+ 				<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TASHDT</listitem>
+diff --git a/gui/theme/common/watch.xml b/gui/theme/common/watch.xml
+--- a/gui/theme/common/watch.xml
++++ b/gui/theme/common/watch.xml
+@@ -3901,3 +3901,4 @@
+ 				<listitem name="{@utcp4=(UTC +4) Abu Dhabi, Tbilisi, Muscat}">WST-4;WDT</listitem>
+ 				<listitem name="{@utcp5=(UTC +5) Yekaterinburg, Islamabad}">PAKST-5;PAKDT</listitem>
++				<listitem name="{@utcp530=(UTC +5:30) India, Sri Lanka}">IST-5:30;</listitem>
+ 				<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TASHDT</listitem>

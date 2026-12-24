@@ -145,6 +145,7 @@ PLATFORM_VERSION := 14
 
 # TWRP Configuration
 TW_THEME := portrait_hdpi
+TW_CUSTOM_CLOCK_POS := 300
 TW_EXCLUDE_TZDATA := true
 TW_EXCLUDE_LPDUMP := true
 TW_EXCLUDE_APEX := true
