@@ -6,9 +6,9 @@ legacy dm-crypt FDE API that libtar and recovery still referenced.
 
 Update Android.mk and libtar/Android.mk to the -ndk names, link the missing
 libvold dependencies (libsysutils, libasync_safe, libboot_control_client,
-android.hardware.boot-V1-ndk) into libtar.so and libsysutils into the
-recovery executable, and copy all runtime libraries needed by the recovery
-ramdisk:
+android.hardware.boot-V1-ndk, android.hardware.gatekeeper-V1-ndk) into
+libtar.so and libsysutils into the recovery executable, and copy all runtime
+libraries needed by the recovery ramdisk:
   - android.system.keystore2-V4-ndk.so, android.hardware.boot-V1-ndk.so,
     libboot_control_client.so, libsysutils.so
   - libresetprop.so (needed by /system/bin/recovery)
@@ -22,10 +22,10 @@ ramdisk:
     /system/bin/servicemanager; without it init fails with ENOENT and
     keystore2/servicemanager crash-loop).
 ---
- Android.mk          |  8 ++++----
- libtar/Android.mk   | 13 ++++++++-----
- prebuilt/Android.mk | 16 +++++++++++++++-
- 3 files changed, 28 insertions(+), 10 deletions(-)
+ Android.mk          |  9 +++++----
+ libtar/Android.mk   | 14 +++++++++-----
+ prebuilt/Android.mk | 18 ++++++++++++++++-
+ 3 files changed, 31 insertions(+), 10 deletions(-)
 
 diff --git a/Android.mk b/Android.mk
 index 78b9430..a6a8b4e 100755
@@ -40,7 +40,7 @@ index 78b9430..a6a8b4e 100755
  LOCAL_SHARED_LIBRARIES += libbootloader_message libcrecovery libtwrpdigest libc++ libaosprecovery libcrypto libbase 
  LOCAL_SHARED_LIBRARIES += libziparchive libselinux libdl_android.bootstrap
  
-@@ -334,14 +334,14 @@ ifeq ($(TW_INCLUDE_CRYPTO), true)
+@@ -334,14 +334,15 @@ ifeq ($(TW_INCLUDE_CRYPTO), true)
      TW_INCLUDE_CRYPTO_FBE := true
      LOCAL_CFLAGS += -DTW_INCLUDE_FBE
      LOCAL_SHARED_LIBRARIES += android.frameworks.stats@1.0 android.hardware.authsecret@1.0 \
@@ -49,6 +49,7 @@ index 78b9430..a6a8b4e 100755
          android.hardware.oemlock@1.0 libf2fs_sparseblock \
          libandroidicu.recovery \
          android.hardware.gatekeeper@1.0 \
++        android.hardware.gatekeeper-V1-ndk \
          android.hardware.weaver@1.0 \
          android.frameworks.stats@1.0 \
 -        android.security.maintenance-ndk_platform \
@@ -62,7 +63,7 @@ diff --git a/libtar/Android.mk b/libtar/Android.mk
 index c3bb691..bda1224 100755
 --- a/libtar/Android.mk
 +++ b/libtar/Android.mk
-@@ -14,19 +14,22 @@ LOCAL_C_INCLUDES += external/libselinux/include
+@@ -14,19 +14,23 @@ LOCAL_C_INCLUDES += external/libselinux/include
  LOCAL_SHARED_LIBRARIES += libselinux
  
  ifeq ($(TW_INCLUDE_CRYPTO_FBE), true)
@@ -75,6 +76,7 @@ index c3bb691..bda1224 100755
 +        libsysutils \
          android.hardware.confirmationui@1.0 \
          android.hardware.gatekeeper@1.0 \
++        android.hardware.gatekeeper-V1-ndk \
          android.hardware.keymaster@3.0 \
          android.hardware.keymaster@4.0 \
          android.hardware.keymaster@4.1 \
