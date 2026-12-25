@@ -10,19 +10,19 @@ from telethon.sessions import MemorySession
 
 
 def normalize_bullet(line):
-    match = re.match(r"^([ \t]*)[-*]\s+(.*)$", line.rstrip())
+    match = re.match(r"^([ \t]*)[-*+]\s+(.*)$", line.rstrip())
     if not match:
         return line.rstrip()
     indent = "  " if len(match.group(1).expandtabs(2)) >= 2 else ""
-    return f"{indent}- {match.group(2)}"
+    return f"{indent}\u2022 {match.group(2)}"
 
 
-def format_html_line(raw_line):
+def parse_line(raw_line):
     stripped = raw_line.rstrip()
-    heading = re.match(r"^#{1,6}\s+(.*)$", stripped)
+    heading = re.match(r"^(#{1,6})\s+(.*)$", stripped)
     if heading:
-        text = heading.group(1).strip()
-        return f"<b>{html.escape(text)}</b>", text
+        text = heading.group(2).strip()
+        return text, text, len(heading.group(1))
     line = normalize_bullet(stripped)
     plain = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1", line)
     plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain).replace("`", "")
@@ -41,39 +41,138 @@ def format_html_line(raw_line):
         escaped = html.escape(part)
         escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
         rendered.append(escaped)
-    return "".join(rendered), plain
+    return "".join(rendered), plain, 0
+
+
+def parse_sections(title, raw_lines):
+    intro = []
+    sections = []
+    current_heading = None
+    current_items = []
+    started = False
+    in_code = False
+    code_lines = []
+
+    def flush_section():
+        if current_heading is not None and current_items:
+            sections.append((current_heading, list(current_items)))
+
+    def append_item(item):
+        if current_heading is None:
+            intro.append(item)
+        else:
+            current_items.append(item)
+
+    for raw in raw_lines:
+        stripped = raw.strip()
+        if stripped.startswith("```"):
+            if in_code:
+                code_text = "\n".join(code_lines)
+                if code_text.strip():
+                    append_item((f"<pre>{html.escape(code_text)}</pre>", code_text, True))
+                code_lines = []
+                in_code = False
+            else:
+                in_code = True
+                started = True
+            continue
+        if in_code:
+            code_lines.append(raw.rstrip())
+            continue
+        if re.fullmatch(r"[-*_]{3,}", stripped):
+            if started and (intro or sections or current_items):
+                break
+            continue
+
+        html_line, plain_line, level = parse_line(raw)
+        if not started:
+            if not plain_line.strip():
+                continue
+            if level > 0 and (level == 1 or plain_line.strip() == title):
+                started = True
+                continue
+        started = True
+
+        if level > 0:
+            flush_section()
+            current_heading = plain_line.strip()
+            current_items = []
+            continue
+        if not plain_line.strip():
+            continue
+        append_item((html_line, plain_line, False))
+
+    if in_code and code_lines:
+        code_text = "\n".join(code_lines)
+        if code_text.strip():
+            append_item((f"<pre>{html.escape(code_text)}</pre>", code_text, True))
+
+    flush_section()
+    return intro, sections
 
 
 def build_caption(title, tag_name, duration, raw_lines, release_url):
-    header_plain = f"{title}\nTag: {tag_name} | Duration: {duration}\n"
+    header_plain = f"{title}\n\u2022 Tag: {tag_name}\n\u2022 Duration: {duration}"
     header_html = (
         f"<b>{html.escape(title)}</b>\n"
-        f"Tag: <code>{html.escape(tag_name)}</code> | Duration: {duration}\n"
+        f"<blockquote>\u2022 Tag: <code>{html.escape(tag_name)}</code>\n"
+        f"\u2022 Duration: <code>{html.escape(duration)}</code></blockquote>"
     )
     footer_plain = "\n\nFull Changelog"
     footer_html = f'\n\n<a href="{html.escape(release_url, quote=True)}">Full Changelog</a>'
     limit = 1024 - len(footer_plain)
 
-    out_lines = []
+    intro, sections = parse_sections(title, raw_lines)
+    blocks = [header_html]
     total_plain = len(header_plain)
     truncated = False
-    for raw in raw_lines:
-        html_line, plain_line = format_html_line(raw)
-        if not out_lines and (plain_line.strip() == title or not plain_line.strip()):
-            continue
-        add = len(plain_line) + 1
-        if total_plain + add > limit:
-            truncated = True
-            break
-        out_lines.append(html_line)
-        total_plain += add
 
-    while truncated and out_lines and (
-        not out_lines[-1].strip() or re.fullmatch(r"<b>[^<]+</b>", out_lines[-1])
-    ):
-        out_lines.pop()
+    if intro:
+        has_bullet = any(plain.lstrip().startswith("\u2022 ") for _, plain, is_code in intro if not is_code)
+        all_plain = all(not is_code for _, _, is_code in intro)
+        wrap_intro = has_bullet and all_plain and not sections
+        intro_html = []
+        for html_line, plain_line, _ in intro:
+            add = len(plain_line) + (1 if intro_html else 2)
+            if total_plain + add > limit:
+                truncated = True
+                break
+            intro_html.append(html_line)
+            total_plain += add
+        if intro_html:
+            joined = "\n".join(intro_html)
+            blocks.append(f"<blockquote>{joined}</blockquote>" if wrap_intro else joined)
 
-    caption = (header_html + "\n" + "\n".join(out_lines)).rstrip()
+    if not truncated:
+        for heading, items in sections:
+            head_cost = len(heading) + 3
+            fitted = []
+            for html_line, plain_line, is_code in items:
+                line_cost = len(plain_line) + 1
+                cost = (head_cost + line_cost) if not fitted else line_cost
+                if total_plain + cost > limit:
+                    truncated = True
+                    break
+                fitted.append((html_line, is_code))
+                total_plain += cost
+            if fitted:
+                parts = [f"<b>{html.escape(heading)}</b>"]
+                quote_buf = []
+                for html_line, is_code in fitted:
+                    if is_code:
+                        if quote_buf:
+                            parts.append("<blockquote>" + "\n".join(quote_buf) + "</blockquote>")
+                            quote_buf = []
+                        parts.append(html_line)
+                    else:
+                        quote_buf.append(html_line)
+                if quote_buf:
+                    parts.append("<blockquote>" + "\n".join(quote_buf) + "</blockquote>")
+                blocks.append("\n".join(parts))
+            if truncated:
+                break
+
+    caption = "\n\n".join(blocks).rstrip()
     if truncated:
         caption += footer_html
     return caption
