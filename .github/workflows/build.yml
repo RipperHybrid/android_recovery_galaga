@@ -1,29 +1,15 @@
-name: Build OrangeFox
+name: Build Recovery
 
 on:
-  push:
-    branches:
-      - fox_16.0
-    paths-ignore:
-      - "README.md"
-      - "CHANGELOG.md"
-      - ".github/resources/**"
   workflow_dispatch:
     inputs:
-      fox_branch:
-        description: "OrangeFox manifest branch"
-        required: true
-        default: "16.0"
-        type: choice
-        options:
-          - "16.0"
       use_cache:
         description: "Reuse ccache"
         required: false
         default: true
         type: boolean
       build_mode:
-        description: "Output mode (artifact only or GitHub Release)"
+        description: "Output mode"
         required: true
         default: "artifact"
         type: choice
@@ -36,7 +22,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: ofox-galaga
+  group: galaga-recovery
   cancel-in-progress: false
 
 jobs:
@@ -44,9 +30,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     env:
-      FOX_BRANCH: ${{ github.event.inputs.fox_branch || '16.0' }}
+      FOX_BRANCH: "16.0"
       BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
-      USE_CACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_cache }}
+      USE_CACHE: ${{ inputs.use_cache }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -302,13 +288,16 @@ jobs:
           fi
 
       - name: Send to Telegram
-        if: env.BUILD_MODE == 'release'
+        if: success()
         continue-on-error: true
         env:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
+          TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
+          BUILD_MODE: ${{ env.BUILD_MODE }}
+          BRANCH_NAME: ${{ github.ref_name }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
           RUN_ID: ${{ github.run_id }}
