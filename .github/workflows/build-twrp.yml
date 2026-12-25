@@ -2,6 +2,11 @@ name: Build TWRP
 
 on:
   push:
+    branches:
+      - twrp_14.1
+    paths-ignore:
+      - "README.md"
+      - ".github/resources/**"
   workflow_dispatch:
     inputs:
       twrp_branch:
@@ -16,9 +21,17 @@ on:
         required: false
         default: true
         type: boolean
+      build_mode:
+        description: "Output mode"
+        required: true
+        default: "artifact"
+        type: choice
+        options:
+          - "artifact"
+          - "release"
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 concurrency:
@@ -31,6 +44,9 @@ jobs:
     timeout-minutes: 350
     env:
       TWRP_BRANCH: ${{ github.event.inputs.twrp_branch || 'twrp-14.1' }}
+      BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
+      BUILD_VERSION: "1"
+      USE_CACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_cache }}
       DEVICE: galaga
       LUNCH: twrp_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -40,6 +56,9 @@ jobs:
       CCACHE_COMPRESS: "1"
 
     steps:
+      - name: Record start time
+        run: echo "BUILD_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
 
@@ -61,7 +80,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Restore ccache
-        if: inputs.use_cache || github.event_name == 'push'
+        if: env.USE_CACHE == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -70,8 +89,6 @@ jobs:
             ccache-${{ runner.os }}-twrp-${{ env.TWRP_BRANCH }}
 
       - name: Configure ccache
-        env:
-          USE_CACHE: ${{ inputs.use_cache || github.event_name == 'push' }}
         run: |
           if [ "$USE_CACHE" != "true" ]; then
             rm -rf "$CCACHE_DIR"
@@ -194,7 +211,7 @@ jobs:
       - name: Collect outputs
         run: |
           set -eo pipefail
-          mkdir -p artifacts
+          mkdir -p artifacts release
           OUT="twrp/out/target/product/${DEVICE}"
           IMG="$OUT/vendor_boot-twrp-galaga.img"
           if [ ! -f "$IMG" ]; then
@@ -202,33 +219,68 @@ jobs:
             exit 1
           fi
 
-          ZIP=$(ls -1t "$OUT"/TWRP*.zip 2>/dev/null | head -n 1 || true)
-          if [ -n "$ZIP" ]; then
-            ZIP_BASE="$(basename "$ZIP")"
-            ARTIFACT_NAME="${ZIP_BASE%.zip}-${TWRP_BRANCH}"
-          else
-            echo "No TWRP zip found in $OUT"
-            ARTIFACT_NAME="$(basename "${IMG%.img}")-${TWRP_BRANCH}"
-          fi
+          TWRP_VER="${TWRP_BRANCH#twrp-}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ARTIFACT_NAME="TWRP-${TWRP_VER}-Unofficial-Galaga-${SHORT_SHA}"
+          RELEASE_TAG="TWRP-${TWRP_VER}-${BUILD_VERSION}"
+          RELEASE_TITLE="TWRP ${TWRP_VER} Build ${BUILD_VERSION} (Galaga)"
 
-          ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
-          mkdir -p "$ARTIFACT_DIR"
-          if [ -n "$ZIP" ]; then
-            unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+          if [ "$BUILD_MODE" = "release" ]; then
+            RELEASE_IMG="release/${ARTIFACT_NAME}.img"
+            cp -f "$IMG" "$RELEASE_IMG"
+            echo "RELEASE_IMG=$RELEASE_IMG" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+            echo "RELEASE_TITLE=$RELEASE_TITLE" >> "$GITHUB_ENV"
+            ls -lh release
           else
+            ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
+            mkdir -p "$ARTIFACT_DIR"
             cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+            echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
+            echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+            ls -la "$ARTIFACT_DIR"
           fi
-
-          echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
-          echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
-          ls -la "$ARTIFACT_DIR"
 
       - name: Upload artifact
+        if: env.BUILD_MODE == 'artifact'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_DIR }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: env.BUILD_MODE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $RELEASE_TAG"
+            gh release upload "$RELEASE_TAG" "$RELEASE_IMG" --clobber
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "Image-only unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Flash to vendor_boot."
+          else
+            echo "Creating release $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" "$RELEASE_IMG" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes "Image-only unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Flash to vendor_boot."
+          fi
+
+      - name: Send to Telegram
+        if: env.BUILD_MODE == 'release'
+        continue-on-error: true
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          REPO_SLUG: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -m pip install --quiet telethon cryptg || python3 -m pip install --quiet telethon
+          python3 .github/script/notify-telegram.py
 
       - name: Drop existing cache entry
         if: always()
