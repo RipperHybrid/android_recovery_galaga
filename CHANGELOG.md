@@ -12,15 +12,12 @@ Initial unofficial OrangeFox 14.1 recovery release for the Nothing CMF Phone 2 P
 ### Tested
 
 - Base built from and tested on November stock firmware (`Android 16, NothingOS 4.1, B4.1-261028-1604`).
-- Tested flashing recent ROMs:
-  - `Lunaris-AOSP-Galaga-Community-3.12-GMS-2026080606.zip`
-  - `MistOS-5.2-Stable-17.0-GAPPS-20261216-0926-Galaga-UNOFFICIAL.zip`
-  - `Project_Infinity-X-4.2-Galaga-08.11.2026-GAPPS-UNOFFICIAL.zip`
-  - `crDroidAndroid-17.0-20261205-Galaga-v13.2.zip`
-- Not flash-tested yet: `Lineage-24.0-20261019-UNOFFICIAL-Galaga.zip`.
+- Verified flashing recent custom ROMs (Lunaris AOSP, MistOS, Project Infinity-X, and crDroid).
+- LineageOS has not been flash-tested yet.
 
 ### Notes
 
+- If recovery fails to decrypt `user 10` (Private Space), decrypt it later using your Private Space password instead of your main lock screen password.
 - Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
 - Never format `persist`, as it holds device security keys.
 - If a ROM flash fails, flash the matching `super_empty.img` from fastboot when provided and retry.

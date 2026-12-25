@@ -1,6 +1,8 @@
 # OrangeFox Recovery for Nothing CMF Phone 2 Pro (Galaga)
 
-Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
+![OrangeFox Recovery for Nothing CMF Phone 2 Pro (galaga)](.github/resources/banner.png)
+
+Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
 
 ## Device specifications
 
@@ -18,9 +20,11 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 
 ## 📌 Status
 
-Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). Use with caution.
+Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG, flashlight, KernelSU and KernelSU Next support). Tested on November stock firmware (`B4.1-261028-1604`). See [CHANGELOG.md](CHANGELOG.md) for tested ROMs. Use with caution.
 
 ## ⚡ Flash
+
+Download the latest build from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases).
 
 ### ADB sideload (zip)
 
@@ -28,21 +32,22 @@ Use this when recovery is already installed and booted.
 
 ```bash
 adb reboot recovery
-adb sideload OrangeFox-R12.1-Unofficial-Galaga-fox_14.1.zip
+adb sideload OrangeFox-*-galaga-fox_14.1-*.zip
 ```
 
 ### Fastboot (img)
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Unpack the OrangeFox zip and flash the `recovery.img` from inside.
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Use the release `.img` directly, or unpack `recovery.img` from inside the zip.
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot recovery.img
+fastboot flash vendor_boot OrangeFox-*-galaga-fox_14.1-*.img
 fastboot reboot recovery
 ```
 
 ## 📝 Notes
 
+- Always keep the stock `vendor_boot.img` for your current firmware handy in case you need to revert.
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
 - Never format `/persist`. It holds the device security keys.
@@ -62,22 +67,29 @@ adb pull /data/recovery/last_log.gz
 
 ## ❓ FAQ
 
-**Q: Sideload/ROM flash failed, what should I check?**  
+**Q: Failed to decrypt `user 10`?**
+A: Private Space creates a separate user (`user 10`) with its own password. If it fails to decrypt at first, just decrypt it later using your Private Space password instead of your main lock screen password.
+
+**Q: Sideload/ROM flash failed, what should I check?**
 A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
 
-**Q: What should I keep handy for unbrick/recovery?**  
+**Q: What should I keep handy for unbrick/recovery?**
 A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
 
-**Q: Device shows "Press Power Button To Boot" and won't boot normally?**  
+**Q: Device shows "Press Power Button To Boot" and won't boot normally?**
 A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
 
-**Q: Where do I report bugs/issues?**  
+**Q: Where do I report bugs/issues?**
 A: Share the issue with [logs](#logs) and details to [AshBorn](https://t.me/Ripper_Hybrid).
+
+**Q: Where can I get general help for CMF Phone 2 Pro?**
+A: Join the main CMF Phone 2 Pro group: [CMFPhone2_Global](https://t.me/CMFPhone2_Global).
 
 ## Credits
 
 - OrangeFox Recovery Project and TeamWin
 - Nothing for the kernel source and firmware
+- [Nothing Archive](https://github.com/spike0en/nothing_archive) for stock firmware images
 
 ## 👤 Author
 
