@@ -1,21 +1,8 @@
-name: Build TWRP
+name: Build Recovery
 
 on:
-  push:
-    branches:
-      - twrp_14.1
-    paths-ignore:
-      - "README.md"
-      - ".github/resources/**"
   workflow_dispatch:
     inputs:
-      twrp_branch:
-        description: "TWRP minimal manifest branch"
-        required: true
-        default: "twrp-14.1"
-        type: choice
-        options:
-          - "twrp-14.1"
       use_cache:
         description: "Reuse ccache"
         required: false
@@ -35,7 +22,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: twrp-galaga
+  group: galaga-recovery
   cancel-in-progress: false
 
 jobs:
@@ -43,10 +30,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     env:
-      TWRP_BRANCH: ${{ github.event.inputs.twrp_branch || 'twrp-14.1' }}
+      TWRP_BRANCH: "twrp-14.1"
       BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
       BUILD_VERSION: "1"
-      USE_CACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_cache }}
+      USE_CACHE: ${{ inputs.use_cache }}
       DEVICE: galaga
       LUNCH: twrp_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -268,13 +255,16 @@ jobs:
           fi
 
       - name: Send to Telegram
-        if: env.BUILD_MODE == 'release'
+        if: success()
         continue-on-error: true
         env:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
+          TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
+          BUILD_MODE: ${{ env.BUILD_MODE }}
+          BRANCH_NAME: ${{ github.ref_name }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
           RUN_ID: ${{ github.run_id }}
