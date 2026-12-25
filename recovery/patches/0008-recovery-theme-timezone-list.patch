@@ -1,29 +1,73 @@
 From: AshBorn <anishsingh0119@gmail.com>
-Subject: [PATCH] recovery: add half-hour timezone entry to theme list
+Subject: [PATCH] recovery: set default timezone and add half-hour list entry
 
-TWRP's timezone list only has whole-hour POSIX zones and relies on the
-separate offset selector for half-hour offsets.
+TWRP defaults to CST and Restore Defaults resets to it.
 
+Set the default timezone to IST-5:30 and disable DST by default.
+Map the legacy CST default to IST at runtime for existing settings.
 Add an explicit IST-5:30 entry to the portrait and watch themes with an
 empty DST component so setguitimezone() keeps it valid when DST is on.
 ---
- gui/theme/common/portrait.xml | 1 +
- gui/theme/common/watch.xml    | 1 +
- 2 files changed, 2 insertions(+)
+ data.cpp                      | 10 ++++++----
+ gui/theme/common/portrait.xml |  1 +
+ gui/theme/common/watch.xml    |  1 +
+ 3 files changed, 8 insertions(+), 4 deletions(-)
 
-diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
---- a/gui/theme/common/portrait.xml
-+++ b/gui/theme/common/portrait.xml
-@@ -3542,3 +3542,4 @@
+diff --git a/data.cpp	2026-12-25 11:47:38.028632339 +0530 b/data.cpp	2026-12-25 11:47:38.028632339 +0530
+--- a/data.cpp	2026-12-25 11:47:38.028632339 +0530
++++ b/data.cpp	2026-12-25 11:47:38.036665615 +0530
+@@ -518,7 +518,10 @@
+ 
+ void DataManager::update_tz_environment_variables(void)
+ {
+-	setenv("TZ", GetStrValue(TW_TIME_ZONE_VAR).c_str(), 1);
++	std::string time_zone = GetStrValue(TW_TIME_ZONE_VAR);
++	if (time_zone == "CST6CDT,M3.2.0,M11.1.0")
++		time_zone = "IST-5:30";
++	setenv("TZ", time_zone.c_str(), 1);
+ 	tzset();
+ }
+ 
+@@ -751,7 +754,7 @@
+ 	mPersist.SetValue(TW_DISABLE_FREE_SPACE_VAR, "0");
+ 	mPersist.SetValue(TW_FORCE_DIGEST_CHECK_VAR, "0");
+ 	mPersist.SetValue(TW_USE_COMPRESSION_VAR, "0");
+-	mPersist.SetValue(TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0");
++	mPersist.SetValue(TW_TIME_ZONE_VAR, "IST-5:30");
+ 	mPersist.SetValue(TW_GUI_SORT_ORDER, "1");
+ 	mPersist.SetValue(TW_RM_RF_VAR, "0");
+ 	mPersist.SetValue(TW_SKIP_DIGEST_CHECK_VAR, "0");
+@@ -760,9 +763,9 @@
+ 	mPersist.SetValue(TW_SDEXT_SIZE, "0");
+ 	mPersist.SetValue(TW_SWAP_SIZE, "0");
+ 	mPersist.SetValue(TW_SDPART_FILE_SYSTEM, "ext3");
+-	mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0");
++	mPersist.SetValue(TW_TIME_ZONE_GUISEL, "IST-5:30;");
+ 	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
+-	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
++	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "0");
+ 	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
+ #ifdef TW_NO_FLASH_CURRENT_TWRP
+ 	mConst.SetValue("tw_no_flash_current_twrp", "1");
+diff --git a/gui/theme/common/portrait.xml	2026-12-25 11:47:38.028698741 +0530 b/gui/theme/common/portrait.xml	2026-12-25 11:47:38.028698741 +0530
+--- a/gui/theme/common/portrait.xml	2026-12-25 11:47:38.028698741 +0530
++++ b/gui/theme/common/portrait.xml	2026-12-25 11:47:38.036963994 +0530
+@@ -3541,6 +3541,7 @@
+ 				<listitem name="{@utcp3=(UTC +3) Moscow, Baghdad}">SAUST-3;SAUDT</listitem>
  				<listitem name="{@utcp4=(UTC +4) Abu Dhabi, Tbilisi, Muscat}">WST-4;WDT</listitem>
  				<listitem name="{@utcp5=(UTC +5) Yekaterinburg, Islamabad}">PAKST-5;PAKDT</listitem>
 +				<listitem name="{@utcp530=(UTC +5:30) India, Sri Lanka}">IST-5:30;</listitem>
  				<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TASHDT</listitem>
-diff --git a/gui/theme/common/watch.xml b/gui/theme/common/watch.xml
---- a/gui/theme/common/watch.xml
-+++ b/gui/theme/common/watch.xml
-@@ -3901,3 +3901,4 @@
+ 				<listitem name="{@utcp7=(UTC +7) Bangkok, Hanoi, Jakarta}">THAIST-7;THAIDT</listitem>
+ 				<listitem name="{@utcp8=(UTC +8) Beijing, Singapore, Hong Kong}">TAIST-8;TAIDT</listitem>
+diff --git a/gui/theme/common/watch.xml	2026-12-25 11:47:38.028797029 +0530 b/gui/theme/common/watch.xml	2026-12-25 11:47:38.028797029 +0530
+--- a/gui/theme/common/watch.xml	2026-12-25 11:47:38.028797029 +0530
++++ b/gui/theme/common/watch.xml	2026-12-25 11:47:38.037256297 +0530
+@@ -3900,6 +3900,7 @@
+ 				<listitem name="{@utcp3=(UTC +3) Moscow, Baghdad}">SAUST-3;SAUDT</listitem>
  				<listitem name="{@utcp4=(UTC +4) Abu Dhabi, Tbilisi, Muscat}">WST-4;WDT</listitem>
  				<listitem name="{@utcp5=(UTC +5) Yekaterinburg, Islamabad}">PAKST-5;PAKDT</listitem>
 +				<listitem name="{@utcp530=(UTC +5:30) India, Sri Lanka}">IST-5:30;</listitem>
  				<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TASHDT</listitem>
+ 				<listitem name="{@utcp7=(UTC +7) Bangkok, Hanoi, Jakarta}">THAIST-7;THAIDT</listitem>
+ 				<listitem name="{@utcp8=(UTC +8) Beijing, Singapore, Hong Kong}">TAIST-8;TAIDT</listitem>
