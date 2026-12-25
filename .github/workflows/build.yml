@@ -16,6 +16,14 @@ on:
         options:
           - "artifact"
           - "release"
+      on_tag_exists:
+        description: "If release tag exists"
+        required: true
+        default: "skip"
+        type: choice
+        options:
+          - "skip"
+          - "overwrite"
 
 permissions:
   contents: write
@@ -32,6 +40,7 @@ jobs:
     env:
       FOX_BRANCH: "14.1"
       BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
+      ON_TAG_EXISTS: ${{ github.event.inputs.on_tag_exists || 'skip' }}
       USE_CACHE: ${{ inputs.use_cache }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
@@ -178,6 +187,8 @@ jobs:
         run: df -h / "$GITHUB_WORKSPACE"
 
       - name: Collect outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eo pipefail
           mkdir -p artifacts release
@@ -217,7 +228,43 @@ jobs:
           RELEASE_TAG="fox_${FOX_BRANCH}-${PATCH_VERSION}"
           RELEASE_TITLE="OrangeFox fox_${FOX_BRANCH} Build ${PATCH_VERSION} (${DEVICE})"
 
-          if [ "$BUILD_MODE" = "release" ]; then
+          OUTPUT_MODE="$BUILD_MODE"
+          RELEASE_EXISTS="false"
+          TAG_EXISTS="false"
+          if [ "$OUTPUT_MODE" = "release" ]; then
+            err_file=$(mktemp)
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" >/dev/null 2>"$err_file"; then
+              RELEASE_EXISTS="true"
+              TAG_EXISTS="true"
+            elif ! grep -q 'HTTP 404' "$err_file"; then
+              cat "$err_file" >&2
+              rm -f "$err_file"
+              exit 1
+            fi
+            if [ "$TAG_EXISTS" = "false" ]; then
+              if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>"$err_file"; then
+                TAG_EXISTS="true"
+              elif ! grep -q 'HTTP 404' "$err_file"; then
+                cat "$err_file" >&2
+                rm -f "$err_file"
+                exit 1
+              fi
+            fi
+            rm -f "$err_file"
+            if [ "$TAG_EXISTS" = "true" ]; then
+              if [ "$ON_TAG_EXISTS" = "overwrite" ]; then
+                echo "Release or tag $RELEASE_TAG already exists; will overwrite"
+              else
+                echo "Release or tag $RELEASE_TAG already exists; uploading as artifact instead"
+                OUTPUT_MODE="artifact"
+              fi
+            fi
+          fi
+          echo "OUTPUT_MODE=$OUTPUT_MODE" >> "$GITHUB_ENV"
+          echo "RELEASE_EXISTS=$RELEASE_EXISTS" >> "$GITHUB_ENV"
+          echo "TAG_EXISTS=$TAG_EXISTS" >> "$GITHUB_ENV"
+
+          if [ "$OUTPUT_MODE" = "release" ]; then
             RELEASE_ZIP="release/${ARTIFACT_NAME}.zip"
             RELEASE_IMG="release/${ARTIFACT_NAME}.img"
             cp -f "$ZIP" "$RELEASE_ZIP"
@@ -254,7 +301,7 @@ jobs:
           fi
 
       - name: Upload artifact
-        if: env.BUILD_MODE == 'artifact'
+        if: env.OUTPUT_MODE == 'artifact'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.ARTIFACT_NAME }}
@@ -262,7 +309,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: env.BUILD_MODE == 'release'
+        if: env.OUTPUT_MODE == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -271,17 +318,18 @@ jobs:
             echo "ERROR: CHANGELOG.md is missing or empty" >&2
             exit 1
           fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $RELEASE_TAG"
-            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" "$RELEASE_IMG" --clobber
-            gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file CHANGELOG.md
-          else
-            echo "Creating release $RELEASE_TAG"
-            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$RELEASE_IMG" \
-              --target "$GITHUB_SHA" \
-              --title "$RELEASE_TITLE" \
-              --notes-file CHANGELOG.md
+          if [ "${RELEASE_EXISTS:-false}" = "true" ]; then
+            echo "Removing existing release and tag $RELEASE_TAG"
+            gh release delete "$RELEASE_TAG" --cleanup-tag --yes
+          elif [ "${TAG_EXISTS:-false}" = "true" ]; then
+            echo "Removing existing tag $RELEASE_TAG"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
           fi
+          echo "Creating release $RELEASE_TAG"
+          gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$RELEASE_IMG" \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file CHANGELOG.md
 
       - name: Send to Telegram
         if: success()
@@ -292,7 +340,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
           TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
-          BUILD_MODE: ${{ env.BUILD_MODE }}
+          BUILD_MODE: ${{ env.OUTPUT_MODE }}
           BRANCH_NAME: ${{ github.ref_name }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
