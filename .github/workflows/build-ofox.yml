@@ -1,6 +1,13 @@
 name: Build OrangeFox
 
 on:
+  push:
+    branches:
+      - fox_14.1
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+      - ".github/resources/**"
   workflow_dispatch:
     inputs:
       fox_branch:
@@ -29,7 +36,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: ofox-galaga-${{ github.ref }}
+  group: ofox-galaga
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +46,7 @@ jobs:
     env:
       FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
       BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
+      USE_CACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_cache }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -72,7 +80,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Restore ccache
-        if: inputs.use_cache
+        if: env.USE_CACHE == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -81,8 +89,6 @@ jobs:
             ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Configure ccache
-        env:
-          USE_CACHE: ${{ inputs.use_cache }}
         run: |
           if [ "$USE_CACHE" != "true" ]; then
             rm -rf "$CCACHE_DIR"
@@ -227,23 +233,23 @@ jobs:
 
           if [ "$BUILD_MODE" = "release" ]; then
             RELEASE_ZIP="release/${ARTIFACT_NAME}.zip"
-            TMP_IMG="release/recovery-verify.img"
+            RELEASE_IMG="release/${ARTIFACT_NAME}.img"
             cp -f "$ZIP" "$RELEASE_ZIP"
             if ! unzip -l "$ZIP" recovery.img >/dev/null 2>&1; then
               echo "ERROR: recovery.img not found in $ZIP" >&2
               exit 1
             fi
-            unzip -p "$ZIP" recovery.img > "$TMP_IMG"
-            if [ ! -s "$TMP_IMG" ]; then
+            unzip -p "$ZIP" recovery.img > "$RELEASE_IMG"
+            if [ ! -s "$RELEASE_IMG" ]; then
               echo "ERROR: extracted recovery.img is empty" >&2
               exit 1
             fi
-            if ! cmp -s "$IMG" "$TMP_IMG"; then
+            if ! cmp -s "$IMG" "$RELEASE_IMG"; then
               echo "ERROR: extracted recovery.img does not match $IMG" >&2
               exit 1
             fi
-            rm -f "$TMP_IMG"
             echo "RELEASE_ZIP=$RELEASE_ZIP" >> "$GITHUB_ENV"
+            echo "RELEASE_IMG=$RELEASE_IMG" >> "$GITHUB_ENV"
             echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
             echo "RELEASE_TITLE=$RELEASE_TITLE" >> "$GITHUB_ENV"
             echo "PATCH_VERSION=$PATCH_VERSION" >> "$GITHUB_ENV"
@@ -281,11 +287,11 @@ jobs:
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Updating existing release $RELEASE_TAG"
-            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" --clobber
+            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" "$RELEASE_IMG" --clobber
             gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file CHANGELOG.md
           else
             echo "Creating release $RELEASE_TAG"
-            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" \
+            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$RELEASE_IMG" \
               --target "$GITHUB_SHA" \
               --title "$RELEASE_TITLE" \
               --notes-file CHANGELOG.md
