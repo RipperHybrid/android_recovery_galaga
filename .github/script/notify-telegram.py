@@ -102,12 +102,12 @@ async def upload_release():
     repo_url = f"{os.environ['SERVER_URL']}/{os.environ['REPO_SLUG']}"
     tag_name = os.environ["RELEASE_TAG"]
     title = os.environ["RELEASE_TITLE"]
-    zip_path = os.environ["RELEASE_ZIP"]
+    banner_path = os.environ.get("BANNER_PATH", ".github/resources/banner.png")
     release_url = f"{repo_url}/releases/tag/{tag_name}"
     logs_url = f"{repo_url}/actions/runs/{os.environ['RUN_ID']}"
 
-    if not os.path.isfile(zip_path):
-        print(f"Missing release file: {zip_path}", file=sys.stderr)
+    if not os.path.isfile(banner_path):
+        print(f"Missing banner file: {banner_path}", file=sys.stderr)
         return 1
 
     start_ts = os.environ.get("BUILD_START_TS", "")
@@ -129,7 +129,7 @@ async def upload_release():
         release_url,
     )
     buttons = [
-        [Button.url(f"Release {tag_name}", release_url)],
+        [Button.url("Download", release_url)],
         [Button.url("Logs", logs_url), Button.url("Repo", repo_url)],
     ]
 
@@ -138,10 +138,10 @@ async def upload_release():
     try:
         msg = await client.send_file(
             chat_target,
-            zip_path,
+            banner_path,
             caption=caption,
             parse_mode="html",
-            force_document=True,
+            force_document=False,
             buttons=buttons,
         )
         print(f"Uploaded message_id: {msg.id}")
