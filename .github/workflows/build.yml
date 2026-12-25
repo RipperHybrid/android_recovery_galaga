@@ -323,9 +323,10 @@ jobs:
             exit 1
           fi
           if [ "${RELEASE_EXISTS:-false}" = "true" ]; then
-            echo "Removing existing release and tag $RELEASE_TAG"
-            gh release delete "$RELEASE_TAG" --cleanup-tag --yes
-          elif [ "${TAG_EXISTS:-false}" = "true" ]; then
+            echo "Removing existing release $RELEASE_TAG"
+            gh release delete "$RELEASE_TAG" --yes
+          fi
+          if [ "${TAG_EXISTS:-false}" = "true" ]; then
             echo "Removing existing tag $RELEASE_TAG"
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
           fi
