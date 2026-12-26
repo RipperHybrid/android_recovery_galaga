@@ -1,4 +1,4 @@
-## OrangeFox fox_14.1 Build 1 (galaga)
+## OrangeFox 14.1 - R12.0 Build 1 (Galaga)
 
 Initial unofficial OrangeFox 14.1 recovery release for the Nothing CMF Phone 2 Pro (`galaga`, `A001`, MediaTek MT6878).
 
