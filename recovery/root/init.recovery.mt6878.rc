@@ -98,7 +98,6 @@ on property:galaga.tee.registry_ok=1
     start mobicore
 
 on property:init.svc.mobicore=running
-    start tee-1-1
     start vendor.keymint-trustonic
     start vendor.gatekeeper-default
 
