@@ -41,7 +41,6 @@ jobs:
       TWRP_BRANCH: "twrp-14.1"
       BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
       ON_TAG_EXISTS: ${{ github.event.inputs.on_tag_exists || 'skip' }}
-      BUILD_VERSION: "1"
       USE_CACHE: ${{ inputs.use_cache }}
       DEVICE: galaga
       LUNCH: twrp_galaga-ap2a-eng
@@ -219,9 +218,12 @@ jobs:
 
           TWRP_VER="${TWRP_BRANCH#twrp-}"
           SHORT_SHA="${GITHUB_SHA::7}"
-          ARTIFACT_NAME="TWRP-${TWRP_VER}-Unofficial-Galaga-${SHORT_SHA}"
-          RELEASE_TAG="TWRP-${TWRP_VER}-${BUILD_VERSION}"
-          RELEASE_TITLE="TWRP ${TWRP_VER} Build ${BUILD_VERSION} (Galaga)"
+          BUILD_DATE="$(date -u +%Y%m%d)"
+          BUILD_DATE_FMT="$(date -u +%Y-%m-%d)"
+          RELEASE_NAME="TWRP-${TWRP_VER}-Unofficial-Galaga"
+          ARTIFACT_NAME="${RELEASE_NAME}-${SHORT_SHA}"
+          RELEASE_TAG="TWRP-${TWRP_VER}-${BUILD_DATE}"
+          RELEASE_TITLE="TWRP ${TWRP_VER} - ${BUILD_DATE_FMT} (Galaga)"
 
           OUTPUT_MODE="$BUILD_MODE"
           RELEASE_EXISTS="false"
@@ -260,7 +262,7 @@ jobs:
           echo "TAG_EXISTS=$TAG_EXISTS" >> "$GITHUB_ENV"
 
           if [ "$OUTPUT_MODE" = "release" ]; then
-            RELEASE_IMG="release/${ARTIFACT_NAME}.img"
+            RELEASE_IMG="release/${RELEASE_NAME}.img"
             cp -f "$IMG" "$RELEASE_IMG"
             echo "RELEASE_IMG=$RELEASE_IMG" >> "$GITHUB_ENV"
             echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"

@@ -111,12 +111,18 @@ def parse_sections(title, raw_lines):
     return intro, sections
 
 
-def build_caption(title, label_name, label_val, duration, raw_lines, link_url):
-    header_plain = f"{title}\n\u2022 {label_name}: {label_val}\n\u2022 Duration: {duration}"
+def build_caption(title, label_name, label_val, build_time, raw_lines, link_url):
+    meta_plain = []
+    meta_html = []
+    if label_name and label_val:
+        meta_plain.append(f"\u2022 {label_name}: {label_val}")
+        meta_html.append(f"\u2022 {html.escape(label_name)}: <code>{html.escape(label_val)}</code>")
+    meta_plain.append(f"\u2022 Build Time: {build_time}")
+    meta_html.append(f"\u2022 Build Time: <code>{html.escape(build_time)}</code>")
+    header_plain = title + "\n" + "\n".join(meta_plain)
     header_html = (
         f"<b>{html.escape(title)}</b>\n"
-        f"<blockquote>\u2022 {html.escape(label_name)}: <code>{html.escape(label_val)}</code>\n"
-        f"\u2022 Duration: <code>{html.escape(duration)}</code></blockquote>"
+        f"<blockquote>" + "\n".join(meta_html) + "</blockquote>"
     )
     footer_plain = "\n\nFull Changelog"
     footer_html = f'\n\n<a href="{html.escape(link_url, quote=True)}">Full Changelog</a>'
@@ -222,8 +228,8 @@ async def upload_release():
         tag_name = os.environ["RELEASE_TAG"]
         title = os.environ["RELEASE_TITLE"]
         link_url = f"{repo_url}/releases/tag/{tag_name}"
-        label_name = "Tag"
-        label_val = tag_name
+        label_name = None
+        label_val = None
         changelog_path = os.environ.get("CHANGELOG_PATH", "CHANGELOG.md")
         if os.path.isfile(changelog_path):
             with open(changelog_path, "r", encoding="utf-8") as f:

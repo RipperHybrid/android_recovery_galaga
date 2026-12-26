@@ -30,7 +30,7 @@ The bootloader must be unlocked. Galaga has no recovery partition, so flash the 
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga-*.img
+fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga.img
 fastboot reboot recovery
 ```
 
