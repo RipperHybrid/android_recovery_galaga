@@ -9,3 +9,4 @@ ro.sys.usb.storage.type=mtp
 
 # Misc
 ro.vendor.mediatek.platform=MT6878
+ro.vndk.version=34
