@@ -34,7 +34,7 @@ Use this when recovery is already installed and booted.
 
 ```bash
 adb reboot recovery
-adb sideload OrangeFox-*-galaga-fox_16.0-*.zip
+adb sideload OrangeFox-Unofficial-galaga-fox_16.0.zip
 ```
 
 ### Fastboot (img)
@@ -43,7 +43,7 @@ Use this to install or replace recovery from the bootloader. The bootloader must
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot OrangeFox-*-galaga-fox_16.0-*.img
+fastboot flash vendor_boot OrangeFox-Unofficial-galaga-fox_16.0.img
 fastboot reboot recovery
 ```
 
