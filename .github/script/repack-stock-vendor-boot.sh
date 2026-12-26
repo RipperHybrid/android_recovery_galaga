@@ -57,6 +57,81 @@ done
 cat "$work/twrp.cpio" "$work/twrp-extra.cpio" > "$work/twrp-merged.cpio"
 mv "$work/twrp-merged.cpio" "$work/twrp.cpio"
 echo "injected libsysutils.so and HIDL memory libs into the recovery fragment"
+# Soong installs recovery vintf_fragments into system/etc/vintf/manifest/, which
+# servicemanager rejects as a device manifest in the framework directory.
+# Move the AIDL health fragment to vendor/etc/vintf/manifest/ in place so all
+# other entry metadata stays intact.
+python3 - "$work/twrp.cpio" <<'PY'
+import sys
+
+path = sys.argv[1]
+src = b"system/etc/vintf/manifest/android.hardware.health-service.example.xml"
+dst = b"vendor/etc/vintf/manifest/android.hardware.health-service.example.xml"
+data = open(path, "rb").read()
+out = bytearray()
+deferred = bytearray()
+pos = 0
+moved = 0
+
+while pos < len(data):
+    if data[pos:pos + 6] == b"\x00" * 6:
+        out.extend(data[pos:])
+        break
+    magic = data[pos:pos + 6]
+    if magic not in (b"070701", b"070702"):
+        raise SystemExit(f"unexpected cpio magic {magic!r} at offset {pos}")
+    hdr = data[pos:pos + 110]
+    filesize = int(hdr[54:62], 16)
+    namesize = int(hdr[94:102], 16)
+    name_start = pos + 110
+    name_raw = data[name_start:name_start + namesize]
+    name_pad = (4 - ((110 + namesize) % 4)) % 4
+    data_start = name_start + namesize + name_pad
+    data_pad = (4 - (filesize % 4)) % 4
+    payload = data[data_start:data_start + filesize]
+    name = name_raw[:-1]
+
+    if name == b"TRAILER!!!" and deferred:
+        out.extend(deferred)
+        deferred.clear()
+
+    renamed = False
+    if name == src:
+        name = dst
+        moved += 1
+        renamed = True
+    elif name == b"./" + src:
+        name = b"./" + dst
+        moved += 1
+        renamed = True
+
+    new_name_raw = name + b"\x00"
+    new_namesize = len(new_name_raw)
+    new_name_pad = (4 - ((110 + new_namesize) % 4)) % 4
+    new_hdr = (hdr[:94] + f"{new_namesize:08X}".encode("ascii") + hdr[102:110]) if renamed else hdr
+    target = deferred if renamed else out
+    target.extend(new_hdr)
+    target.extend(new_name_raw)
+    target.extend(b"\x00" * new_name_pad)
+    target.extend(payload)
+    target.extend(b"\x00" * data_pad)
+    pos = data_start + filesize + data_pad
+
+    if name == b"TRAILER!!!":
+        while pos < len(data) and data[pos:pos + 1] == b"\x00":
+            out.append(0)
+            pos += 1
+
+if deferred:
+    out.extend(deferred)
+
+if moved:
+    with open(path, "wb") as f:
+        f.write(out)
+    print(f"moved {moved} health vintf fragment(s) to {dst.decode()}")
+else:
+    print(f"note: {src.decode()} not present in recovery fragment")
+PY
 # Kernel initramfs unpacker requires legacy lz4 frames.
 lz4 -l -12 --favor-decSpeed -f "$work/twrp.cpio" "$work/twrp.lz4" >/dev/null
 
