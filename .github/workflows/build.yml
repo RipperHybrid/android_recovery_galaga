@@ -74,6 +74,50 @@ jobs:
       - name: Checkout device tree
         uses: actions/checkout@v5
 
+      - name: Verify recovery patches before sync
+        run: |
+          set -eo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          PRE="$RUNNER_TEMP/patch-precheck"
+          rm -rf "$PRE"
+          trap 'rm -rf "$PRE"' EXIT
+          mkdir -p "$PRE/ofox/bootable/recovery"
+
+          URL="https://gitlab.com/OrangeFox/bootable/Recovery"
+          REV="fox_${FOX_BRANCH}"
+          dest="$PRE/ofox/bootable/recovery"
+          git -C "$dest" init -q
+          git -C "$dest" remote add origin "$URL"
+          for attempt in 1 2 3; do
+            if timeout 120 git -C "$dest" fetch -q --depth=1 --no-tags origin "$REV"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Failed to fetch $URL ($REV) after 3 attempts" >&2
+              exit 1
+            fi
+            echo "Retrying shallow fetch of $URL ($attempt/3)..."
+            sleep 3
+          done
+          git -C "$dest" checkout -q --detach FETCH_HEAD
+          echo "Pre-check target bootable/recovery: $URL @ $REV ($(git -C "$dest" rev-parse --short=12 HEAD))"
+
+          cd "$PRE"
+          PATCHES="$GITHUB_WORKSPACE/recovery/patches"
+          shopt -s nullglob
+          patches=("$PATCHES"/*.patch)
+          if [ "${#patches[@]}" -eq 0 ]; then
+            echo "No recovery patches found in ${PATCHES}"
+            exit 1
+          fi
+          for PATCH in "${patches[@]}"; do
+            echo "Checking $PATCH"
+            git -C ofox/bootable/recovery apply --check "$PATCH"
+            echo "Applying $PATCH"
+            git -C ofox/bootable/recovery apply --verbose "$PATCH"
+          done
+          echo "Pre-check passed: all recovery patches apply cleanly before full sync."
+
       - name: Restore ccache
         if: env.USE_CACHE == 'true'
         uses: actions/cache/restore@v6
