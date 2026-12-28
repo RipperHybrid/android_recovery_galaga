@@ -74,6 +74,125 @@ jobs:
       - name: Checkout device tree
         uses: actions/checkout@v5
 
+      - name: Verify recovery patches before sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          PRE="$RUNNER_TEMP/patch-precheck"
+          rm -rf "$PRE"
+          trap 'rm -rf "$PRE"' EXIT
+          mkdir -p "$PRE"
+
+          python3 - "$PRE/projects.tsv" <<'PY'
+          import base64
+          import json
+          import os
+          import subprocess
+          import sys
+          import time
+          import urllib.parse
+          import xml.etree.ElementTree as ET
+
+          branch = os.environ["TWRP_BRANCH"]
+          manifest_repo = "minimal-manifest-twrp/platform_manifest_twrp_aosp"
+
+          def load(name):
+              path_q = urllib.parse.quote(name, safe="")
+              br_q = urllib.parse.quote(branch, safe="")
+              last = None
+              for attempt in range(3):
+                  try:
+                      out = subprocess.run(
+                          ["gh", "api", f"repos/{manifest_repo}/contents/{path_q}?ref={br_q}"],
+                          capture_output=True, check=True, timeout=30,
+                      ).stdout
+                      return ET.fromstring(base64.b64decode(json.loads(out)["content"]))
+                  except Exception as e:
+                      last = e
+                      time.sleep(2)
+              raise last
+
+          def expand(root, seen):
+              items = []
+              for child in root:
+                  if child.tag == "include":
+                      inc = child.get("name")
+                      if inc not in seen:
+                          seen.add(inc)
+                          items.extend(expand(load(inc), seen))
+                  else:
+                      items.append(child)
+              return items
+
+          elements = expand(load("default.xml"), {"default.xml"})
+          remotes, defaults, projects = {}, {}, {}
+          for el in elements:
+              if el.tag == "remote":
+                  remotes[el.get("name")] = el.get("fetch")
+              elif el.tag == "default":
+                  defaults.update(el.attrib)
+              elif el.tag == "remove-project":
+                  rname, rpath = el.get("name"), el.get("path")
+                  for p in list(projects.keys()):
+                      if projects[p].get("name") == rname and (rpath is None or p == rpath):
+                          del projects[p]
+              elif el.tag == "project":
+                  projects[el.get("path") or el.get("name")] = el
+
+          with open(sys.argv[1], "w") as out:
+              for path in ("bootable/recovery", "vendor/twrp", "system/vold"):
+                  el = projects.get(path)
+                  if el is None:
+                      raise SystemExit(f"Project {path} not found in manifest for branch {branch}")
+                  fetch = remotes[el.get("remote") or defaults["remote"]].rstrip("/")
+                  url = fetch + "/" + el.get("name")
+                  rev = el.get("revision") or defaults["revision"]
+                  out.write(f"{path}\t{url}\t{rev}\n")
+          PY
+
+          while IFS=$'\t' read -r path url rev; do
+            dest="$PRE/twrp/$path"
+            mkdir -p "$dest"
+            git -C "$dest" init -q
+            git -C "$dest" remote add origin "$url"
+            for attempt in 1 2 3; do
+              if timeout 120 git -C "$dest" fetch -q --depth=1 --no-tags origin "$rev"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "Failed to fetch $url ($rev) after 3 attempts" >&2
+                exit 1
+              fi
+              echo "Retrying shallow fetch of $url ($attempt/3)..."
+              sleep 3
+            done
+            git -C "$dest" checkout -q --detach FETCH_HEAD
+            echo "Pre-check target $path: $url @ $rev ($(git -C "$dest" rev-parse --short=12 HEAD))"
+          done < "$PRE/projects.tsv"
+
+          cd "$PRE"
+          PATCHES="$GITHUB_WORKSPACE/recovery/patches"
+          shopt -s nullglob
+          patches=("$PATCHES"/*.patch)
+          if [ "${#patches[@]}" -eq 0 ]; then
+            echo "No recovery patches found in ${PATCHES}"
+            exit 1
+          fi
+          for PATCH in "${patches[@]}"; do
+            case "$(basename "$PATCH")" in
+              *vold*) TARGET="twrp/system/vold"; P=3 ;;
+              *vendor*) TARGET="twrp/vendor/twrp"; P=1 ;;
+              *) TARGET="twrp/bootable/recovery"; P=1 ;;
+            esac
+            echo "Checking $(basename "$PATCH") in $TARGET"
+            git -C "$TARGET" apply -p"$P" --check "$PATCH"
+            echo "Applying $(basename "$PATCH") to $TARGET"
+            git -C "$TARGET" apply -p"$P" --verbose "$PATCH"
+          done
+          echo "Pre-check passed: all recovery patches apply cleanly before full sync."
+
       - name: Restore ccache
         if: env.USE_CACHE == 'true'
         uses: actions/cache/restore@v6
