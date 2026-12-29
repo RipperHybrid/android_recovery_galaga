@@ -72,6 +72,7 @@ PRODUCT_ENFORCE_VINTF_MANIFEST := true
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/recovery/root/init.recovery.mt6878.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6878.rc \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_tee_prep.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_tee_prep.sh \
+    $(DEVICE_PATH)/recovery/root/system/bin/galaga_ota_dirs.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_ota_dirs.sh \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_usb_drp.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_usb_drp.sh \
     $(DEVICE_PATH)/recovery/root/system/bin/galaga_vbmeta_spoof.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/galaga_vbmeta_spoof.sh \
     $(DEVICE_PATH)/recovery/root/system/etc/twrp.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags \

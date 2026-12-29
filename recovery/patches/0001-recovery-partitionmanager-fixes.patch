@@ -183,3 +183,57 @@ index 171fecc..a18011f 100755
  
  	// Unmount any partitions that were needed for decrypt
  	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
+
+From: AshBorn <anishsingh5652@gmail.com>
+Subject: [PATCH] recovery: prepare OTA metadata and COW dirs after data wipe
+
+---
+ partitionmanager.cpp | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index a18011f..33a2315 100644
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -1641,6 +1641,8 @@ int TWPartitionManager::Wipe_By_Path(string Path) {
+ 		}
+ 	}
+ 	if (found) {
++		if (ret && Path == "/data")
++			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 		return ret;
+ 	} else
+ 		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
+@@ -1666,6 +1668,8 @@ int TWPartitionManager::Wipe_By_Path(string Path, string New_File_System) {
+ 		}
+ 	}
+ 	if (found) {
++		if (ret && Path == "/data")
++			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 		return ret;
+ 	} else
+ 		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
+@@ -1695,6 +1699,8 @@ int TWPartitionManager::Factory_Reset(void) {
+ 		}
+ 	}
+ 	TWFunc::check_and_run_script("/system/bin/factoryreset.sh", "Factory Reset Script");
++	if (ret)
++		TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 	return ret;
+ }
+ 
+@@ -1842,9 +1848,10 @@ int TWPartitionManager::Format_Data(void) {
+ 				return false;
+ 		}
+ 		ret = dat->Wipe_Encryption();
+-		if (ret)
++		if (ret) {
+ 			gui_print("Format Data complete. Reboot recovery to restart TEE services.\n");
+-		else {
++			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
++		} else {
+ 			gui_print_color("error", "Unable to format data.\n");
+ 			gui_print_color("error", "If data was busy, reboot recovery and try Format Data again.\n");
+ 		}
+-- 
+2.43.0
