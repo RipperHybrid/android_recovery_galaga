@@ -3,7 +3,7 @@ import /init.recovery.project.rc
 on init
     # Recovery-only permissive SELinux: this rc lives in the recovery ramdisk,
     # so Android boots still enforce SELinux (no cmdline permissive flag).
-    setenforce 0
+    write /sys/fs/selinux/enforce 0
     setprop sys.usb.configfs 1
     setprop sys.usb.controller "11201000.usb0"
     setprop vendor.usb.controller "11201000.usb0"
