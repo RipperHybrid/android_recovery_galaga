@@ -3,7 +3,7 @@
 # A/B partitions use the base name + slotselect; TWRP appends _a/_b at runtime.
 
 # Data / metadata
-/metadata         f2fs        /dev/block/by-name/metadata                                          flags=display="Metadata";backup=1;wrappedkey;wipeingui=0;canbewiped=0
+/metadata         f2fs        /dev/block/by-name/metadata                                          flags=display="Metadata";backup=1;wrappedkey;wipeingui=0
 /data             f2fs        /dev/block/by-name/userdata                                          flags=fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized;keydirectory=/metadata/vold/metadata_encryption
 
 # Boot / AVB
