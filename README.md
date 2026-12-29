@@ -26,9 +26,9 @@ Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, mi
 
 Download the latest build from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases).
 
-### ADB sideload (zip)
+### ADB sideload (zip, recommended)
 
-Use this when recovery is already installed and booted.
+Use this on both stock and custom ROMs when a recovery is already booted. The installer replaces only the recovery ramdisk inside `vendor_boot` and keeps your ROM's own kernel modules, DTB, and cmdline intact.
 
 ```bash
 adb reboot recovery
@@ -37,7 +37,7 @@ adb sideload OrangeFox-Unofficial-galaga-fox_14.1.zip
 
 ### Fastboot (img)
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Use the release `.img` directly, or unpack `recovery.img` from inside the zip.
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. The standalone `.img` is built on `Stock_B4.1-261028-1604` and replaces the full `vendor_boot` partition, which can cause issues (such as low-brightness screen flickering) on custom ROMs like LineageOS 24. Prefer the `.zip` above when running a custom ROM.
 
 ```bash
 adb reboot bootloader
