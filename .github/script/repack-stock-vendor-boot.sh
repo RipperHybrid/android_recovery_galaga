@@ -298,12 +298,41 @@ if [ -n "$zip" ]; then
             exit 1
         fi
         find "$zipwork/META-INF" -type f -name 'update-binary' -exec chmod 755 {} + 2>/dev/null || true
-        rm -f "$zipwork/META-INF/CERT.RSA" "$zipwork/META-INF/CERT.SF" "$zipwork/META-INF/MANIFEST.MF"
+        rm -f "$zipwork/META-INF/"*.RSA "$zipwork/META-INF/"*.DSA "$zipwork/META-INF/"*.EC \
+            "$zipwork/META-INF/"*.SF "$zipwork/META-INF/MANIFEST.MF"
         # Rebuild the zip so both the file and the extracted tree carry the repacked image
         test -n "$(command -v zip)"
-        rm -f "$zip"
-        ( cd "$zipwork" && zip -qr9 "$zip" . )
-        echo "rebuilt $(basename "$zip") with the repacked recovery.img"
+        zip_unsigned="$work/unsigned.zip"
+        rm -f "$zip" "$zip_unsigned"
+        ( cd "$zipwork" && zip -qr9 "$zip_unsigned" . )
+        # Re-sign with OrangeFox's zipsigner-3.0.jar (same key/format as OrangeFox_A16.sh).
+        zipsigner=$top/vendor/recovery/signature/zipsigner-3.0.jar
+        test -f "$zipsigner"
+        java_bin=$(command -v java)
+        test -n "$java_bin"
+        "$java_bin" -jar "$zipsigner" "$zip_unsigned" "$zip"
+        rm -f "$zip_unsigned"
+        zip_entries=$(unzip -Z1 "$zip")
+        grep -qx 'META-INF/MANIFEST.MF' <<< "$zip_entries" || {
+            echo "ERROR: signed $(basename "$zip") is missing META-INF/MANIFEST.MF" >&2
+            exit 1
+        }
+        grep -qE '^META-INF/.*\.SF$' <<< "$zip_entries" || {
+            echo "ERROR: signed $(basename "$zip") is missing signature file (.SF)" >&2
+            exit 1
+        }
+        grep -qE '^META-INF/.*\.(RSA|DSA|EC)$' <<< "$zip_entries" || {
+            echo "ERROR: signed $(basename "$zip") is missing signature block (.RSA/.DSA/.EC)" >&2
+            exit 1
+        }
+        if [ -f "$zipwork/recovery.img" ] && ! unzip -p "$zip" recovery.img | cmp -s "$output" -; then
+            echo "ERROR: recovery.img in signed $(basename "$zip") does not match $output" >&2
+            exit 1
+        fi
+        if [ -f "$zip.md5" ]; then
+            ( cd "$(dirname "$zip")" && md5sum "$(basename "$zip")" > "$(basename "$zip").md5" )
+        fi
+        echo "rebuilt and signed $(basename "$zip") with the repacked recovery.img"
     else
         echo "ERROR: no patchable image/ramdisk found in $(basename "$zip")" >&2
         exit 1

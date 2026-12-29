@@ -166,7 +166,7 @@ diff --git a/partitionmanager.cpp b/partitionmanager.cpp
  					if (!destroyed) {
 
 From: AshBorn <anishsingh5652@gmail.com>
-Subject: [PATCH] recovery: prepare OTA metadata and COW dirs after data wipe
+Subject: [PATCH] recovery: prepare non-snapshot A/B OTA after data wipe
 
 ---
  partitionmanager.cpp | 7 +++++++
@@ -181,7 +181,7 @@ index 83024dc..0315174 100644
  	}
  	if (found) {
 +		if (ret && Path == "/data")
-+			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
++			TWFunc::check_and_run_script("/system/bin/pre_rom_flash.sh", "Virtual A/B OTA preparation");
  		return ret;
  	} else
  		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
@@ -190,7 +190,7 @@ index 83024dc..0315174 100644
  	}
  	if (found) {
 +		if (ret && Path == "/data")
-+			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
++			TWFunc::check_and_run_script("/system/bin/pre_rom_flash.sh", "Virtual A/B OTA preparation");
  		return ret;
  	} else
  		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
@@ -199,7 +199,7 @@ index 83024dc..0315174 100644
  	}
  	TWFunc::check_and_run_script("/system/bin/factoryreset.sh", "Factory Reset Script");
 +	if (ret)
-+		TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
++		TWFunc::check_and_run_script("/system/bin/pre_rom_flash.sh", "Virtual A/B OTA preparation");
  	return ret;
  }
  
@@ -207,7 +207,7 @@ index 83024dc..0315174 100644
  		usleep(2048);
  		#endif
  		TWFunc::check_and_run_script(TW_FORMAT_DATA_SCRIPT, "Format Data Script");
-+		TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
++		TWFunc::check_and_run_script("/system/bin/pre_rom_flash.sh", "Virtual A/B OTA preparation");
  		gui_print("Format Data complete. Reboot recovery to restart TEE services.\n");
  	} else {
  		gui_print_color("error", "Unable to format data.\n");
