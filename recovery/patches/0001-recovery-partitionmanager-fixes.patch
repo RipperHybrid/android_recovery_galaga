@@ -164,3 +164,52 @@ diff --git a/partitionmanager.cpp b/partitionmanager.cpp
  					LOGINFO("removing dynamic partition: %s\n", partition.c_str());
  					destroyed = DestroyLogicalPartition(partition);
  					if (!destroyed) {
+
+From: AshBorn <anishsingh5652@gmail.com>
+Subject: [PATCH] recovery: prepare OTA metadata and COW dirs after data wipe
+
+---
+ partitionmanager.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 83024dc..0315174 100644
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -1835,6 +1835,8 @@ int TWPartitionManager::Wipe_By_Path(string Path) {
+ 		}
+ 	}
+ 	if (found) {
++		if (ret && Path == "/data")
++			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 		return ret;
+ 	} else
+ 		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
+@@ -1860,6 +1862,8 @@ int TWPartitionManager::Wipe_By_Path(string Path, string New_File_System) {
+ 		}
+ 	}
+ 	if (found) {
++		if (ret && Path == "/data")
++			TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 		return ret;
+ 	} else
+ 		gui_msg(Msg(msg::kError, "unable_find_part_path=Unable to find partition for path '{1}'")(Local_Path));
+@@ -1889,6 +1893,8 @@ int TWPartitionManager::Factory_Reset(void) {
+ 		}
+ 	}
+ 	TWFunc::check_and_run_script("/system/bin/factoryreset.sh", "Factory Reset Script");
++	if (ret)
++		TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 	return ret;
+ }
+ 
+@@ -2069,6 +2075,7 @@ int TWPartitionManager::Format_Data(void) {
+ 		usleep(2048);
+ 		#endif
+ 		TWFunc::check_and_run_script(TW_FORMAT_DATA_SCRIPT, "Format Data Script");
++		TWFunc::check_and_run_script("/system/bin/galaga_ota_dirs.sh", "OTA snapshot directories setup");
+ 		gui_print("Format Data complete. Reboot recovery to restart TEE services.\n");
+ 	} else {
+ 		gui_print_color("error", "Unable to format data.\n");
+-- 
+2.43.0
