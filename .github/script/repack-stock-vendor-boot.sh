@@ -7,7 +7,7 @@
 set -euo pipefail
 
 recovery_name=${RECOVERY_NAME:-twrp}
-permissive=1
+permissive=0
 for arg in "$@"; do
     case $arg in
         --permissive) permissive=1 ;;
