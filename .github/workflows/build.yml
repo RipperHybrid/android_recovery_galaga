@@ -317,6 +317,9 @@ jobs:
           lunch "${LUNCH}"
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
           RECOVERY_NAME=twrp bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
+          OUT="out/target/product/${DEVICE}"
+          bash device/nothing/${DEVICE}/.github/script/make-twrp-installer-zip.sh \
+            "$OUT/vendor_boot-twrp-galaga.img" "$OUT/TWRP-14.1-Unofficial-Galaga-installer.zip" 2>&1 | tee -a build.log
 
       - name: Disk space after build
         if: always()
@@ -340,6 +343,8 @@ jobs:
           BUILD_DATE="$(date -u +%Y%m%d)"
           BUILD_DATE_FMT="$(date -u +%Y-%m-%d)"
           RELEASE_NAME="TWRP-${TWRP_VER}-Unofficial-Galaga"
+          STOCK_IMG_NAME="${RELEASE_NAME}-STOCK.img"
+          INSTALLER_ZIP_NAME="${RELEASE_NAME}-installer.zip"
           ARTIFACT_NAME="${RELEASE_NAME}-${SHORT_SHA}"
           RELEASE_TAG="TWRP-${TWRP_VER}-${BUILD_DATE}"
           RELEASE_TITLE="TWRP ${TWRP_VER} - ${BUILD_DATE_FMT} (Galaga)"
@@ -380,17 +385,27 @@ jobs:
           echo "RELEASE_EXISTS=$RELEASE_EXISTS" >> "$GITHUB_ENV"
           echo "TAG_EXISTS=$TAG_EXISTS" >> "$GITHUB_ENV"
 
+          ZIP="$OUT/${INSTALLER_ZIP_NAME}"
+          if [ ! -f "$ZIP" ]; then
+            echo "Missing $ZIP"
+            exit 1
+          fi
+
           if [ "$OUTPUT_MODE" = "release" ]; then
-            RELEASE_IMG="release/${RELEASE_NAME}.img"
+            RELEASE_IMG="release/${STOCK_IMG_NAME}"
+            RELEASE_ZIP="release/${INSTALLER_ZIP_NAME}"
             cp -f "$IMG" "$RELEASE_IMG"
+            cp -f "$ZIP" "$RELEASE_ZIP"
             echo "RELEASE_IMG=$RELEASE_IMG" >> "$GITHUB_ENV"
+            echo "RELEASE_ZIP=$RELEASE_ZIP" >> "$GITHUB_ENV"
             echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
             echo "RELEASE_TITLE=$RELEASE_TITLE" >> "$GITHUB_ENV"
             ls -lh release
           else
             ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
             mkdir -p "$ARTIFACT_DIR"
-            cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+            cp -v "$IMG" "$ARTIFACT_DIR/${STOCK_IMG_NAME}"
+            cp -v "$ZIP" "$ARTIFACT_DIR/${INSTALLER_ZIP_NAME}"
             echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
             echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
             ls -la "$ARTIFACT_DIR"
@@ -419,10 +434,10 @@ jobs:
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
           fi
           echo "Creating release $RELEASE_TAG"
-          gh release create "$RELEASE_TAG" "$RELEASE_IMG" \
+          gh release create "$RELEASE_TAG" "$RELEASE_IMG" "$RELEASE_ZIP" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
-            --notes "Image-only unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Flash to vendor_boot."
+            --notes "Unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Install the -installer.zip from TWRP or OrangeFox on any ROM; it replaces only the TWRP recovery fragment and keeps the ROM's Fragment 0, DTB, and vendor_cmdline. The -STOCK.img is a full stock-based vendor_boot for fastboot; use it only on Stock NothingOS B4.1-261028-1604. Flashing it on a custom ROM overwrites the ROM's modules, DTB, and cmdline."
 
       - name: Send to Telegram
         if: success()

@@ -24,19 +24,50 @@ Experimental. Built and packed into `vendor_boot` with AIDL KeyMint 3.0 / Gateke
 
 ## ⚡ Flash
 
-Download the latest image from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases).
+Download the latest files from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases). The bootloader must be unlocked. Galaga has no recovery partition, so recovery lives in `vendor_boot` alongside the ROM's own first-stage ramdisk, modules, DTB, and `vendor_cmdline`.
 
-The bootloader must be unlocked. Galaga has no recovery partition, so flash the release `.img` directly to `vendor_boot`.
+Release file names changed. Update your flash commands and saved file names when upgrading:
+
+- `TWRP-14.1-Unofficial-Galaga-installer.zip` (recommended, Stock and custom ROMs)
+- `TWRP-14.1-Unofficial-Galaga-STOCK.img` (fastboot, Stock NothingOS `B4.1-261028-1604` only)
+
+### Installer zip (Stock and custom ROMs)
+
+Install the `-installer.zip` from TWRP or OrangeFox (Install -> Select zip). It replaces only Fragment 1 (the recovery ramdisk) in both `vendor_boot` slots and keeps your ROM's Fragment 0, DTB, and `vendor_cmdline` untouched. No sideload or fastboot is required.
+
+The zip is unsigned and uses the recovery's `/system/bin/python3`, so flash it from TWRP or OrangeFox. LineageOS recovery rejects unsigned zips and does not ship python3.
+
+### Fastboot on custom ROMs (PC patcher)
+
+If you only have fastboot, the `-installer.zip` also contains the patcher. Pull your ROM's `vendor_boot` (from the ROM zip or a rooted device), then patch it on a PC:
+
+```bash
+unzip -p TWRP-14.1-Unofficial-Galaga-installer.zip installer/vendor_boot_swap.py > vendor_boot_swap.py
+unzip -p TWRP-14.1-Unofficial-Galaga-installer.zip installer/recovery.cpio.lz4 > recovery.cpio.lz4
+python3 vendor_boot_swap.py --patch rom_vendor_boot.img recovery.cpio.lz4 patched_vendor_boot.img
+
+adb reboot bootloader
+fastboot flash vendor_boot patched_vendor_boot.img
+```
+
+This keeps that ROM's Fragment 0, DTB, and `vendor_cmdline` and outputs a fastboot-flashable image.
+
+### Stock fastboot image (Stock only)
+
+The `-STOCK.img` is a full stock-based `vendor_boot` built on NothingOS `B4.1-261028-1604`. Flash it with fastboot only when running that Stock firmware:
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga.img
+fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga-STOCK.img
 fastboot reboot recovery
 ```
+
+Do not flash `-STOCK.img` on a custom ROM. It overwrites the ROM's Fragment 0 modules, DTB, and `vendor_cmdline`, which can break display refresh rates and normal boot. Use the installer zip instead.
 
 ## 📝 Notes
 
 - Always keep the stock `vendor_boot.img` for your current firmware handy in case you need to revert.
+- After switching ROMs or taking an OTA, reinstall the `-installer.zip` so the TWRP fragment is restored on the new slot.
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
 - Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
 - Never format `/persist`. It holds the device security keys.
