@@ -5,7 +5,7 @@
 # Usage: repack-stock-vendor-boot.sh [--permissive|--enforcing]
 set -euo pipefail
 
-permissive=1
+permissive=0
 for arg in "$@"; do
     case $arg in
         --permissive) permissive=1 ;;
