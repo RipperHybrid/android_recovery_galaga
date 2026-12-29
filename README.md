@@ -2,7 +2,7 @@
 
 ![TWRP Recovery for Nothing CMF Phone 2 Pro (Galaga)](.github/resources/banner.png)
 
-Unofficial TWRP 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
+Unofficial, experimental TWRP 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `A001`, MediaTek MT6878) with AIDL KeyMint 3.0 and Gatekeeper decryption support. Because the device has no dedicated recovery partition, recovery lives inside `vendor_boot`.
 
 ## Device specifications
 
@@ -18,28 +18,21 @@ Unofficial TWRP 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `
 | Current | Android 16, NothingOS 4.1, `B4.1-261028-1604` |
 | Vendor | Android 14, SDK 34 |
 
-## 📌 Status
+## Flash
 
-Experimental. Built and packed into `vendor_boot` with AIDL KeyMint 3.0 / Gatekeeper decryption support. Use with caution.
+Download the latest files from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases). Your bootloader must be unlocked.
 
-## ⚡ Flash
+### Installer zip (recommended, stock and custom ROMs)
 
-Download the latest files from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases). The bootloader must be unlocked. Galaga has no recovery partition, so recovery lives in `vendor_boot` alongside the ROM's own first-stage ramdisk, modules, DTB, and `vendor_cmdline`.
+Flash `TWRP-14.1-Unofficial-Galaga-installer.zip` from TWRP or OrangeFox (Install -> Select zip). It replaces only the recovery ramdisk in both `vendor_boot` slots and keeps your ROM's own kernel modules, DTB, and cmdline intact.
 
-Release file names changed. Update your flash commands and saved file names when upgrading:
+> [!NOTE]
+> The installer zip is unsigned and uses Python 3, so LineageOS recovery cannot flash it. Use the PC patcher below if you only have fastboot.
 
-- `TWRP-14.1-Unofficial-Galaga-installer.zip` (recommended, Stock and custom ROMs)
-- `TWRP-14.1-Unofficial-Galaga-STOCK.img` (fastboot, Stock NothingOS `B4.1-261028-1604` only)
+<details>
+<summary>Fastboot on custom ROMs (PC patcher)</summary>
 
-### Installer zip (Stock and custom ROMs)
-
-Install the `-installer.zip` from TWRP or OrangeFox (Install -> Select zip). It replaces only Fragment 1 (the recovery ramdisk) in both `vendor_boot` slots and keeps your ROM's Fragment 0, DTB, and `vendor_cmdline` untouched. No sideload or fastboot is required.
-
-The zip is unsigned and uses the recovery's `/system/bin/python3`, so flash it from TWRP or OrangeFox. LineageOS recovery rejects unsigned zips and does not ship python3.
-
-### Fastboot on custom ROMs (PC patcher)
-
-If you only have fastboot, the `-installer.zip` also contains the patcher. Pull your ROM's `vendor_boot` (from the ROM zip or a rooted device), then patch it on a PC:
+Extract the patcher from `-installer.zip` and patch your own ROM's `vendor_boot.img`:
 
 ```bash
 unzip -p TWRP-14.1-Unofficial-Galaga-installer.zip installer/vendor_boot_swap.py > vendor_boot_swap.py
@@ -50,67 +43,75 @@ adb reboot bootloader
 fastboot flash vendor_boot patched_vendor_boot.img
 ```
 
-This keeps that ROM's Fragment 0, DTB, and `vendor_cmdline` and outputs a fastboot-flashable image.
+</details>
 
-### Stock fastboot image (Stock only)
-
-The `-STOCK.img` is a full stock-based `vendor_boot` built on NothingOS `B4.1-261028-1604`. Flash it with fastboot only when running that Stock firmware:
+### Fastboot (img, stock only)
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga-STOCK.img
+fastboot flash vendor_boot TWRP-14.1-Unofficial-Galaga-Stock.img
 fastboot reboot recovery
 ```
 
-Do not flash `-STOCK.img` on a custom ROM. It overwrites the ROM's Fragment 0 modules, DTB, and `vendor_cmdline`, which can break display refresh rates and normal boot. Use the installer zip instead.
+> [!WARNING]
+> `TWRP-14.1-Unofficial-Galaga-Stock.img` is built on NothingOS `B4.1-261028-1604` and replaces the entire `vendor_boot` partition. Do not flash it on custom ROMs.
 
-## 📝 Notes
+## Notes
 
-- Always keep the stock `vendor_boot.img` for your current firmware handy in case you need to revert.
-- After switching ROMs or taking an OTA, reinstall the `-installer.zip` so the TWRP fragment is restored on the new slot.
-- Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
-- Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
-- Never format `/persist`. It holds the device security keys.
+- Keep a backup of your current ROM's `vendor_boot.img` handy in case you need to revert.
+- Reinstall `-installer.zip` after switching ROMs or taking an OTA so TWRP stays on the new slot.
+- Only safe slot images are exposed. Firmware and identity partitions are intentionally hidden.
+- Keep `/metadata` on f2fs and never format `/persist` (holds device security keys).
 
 ## Logs
 
-If you run into a bug or flash issue, pull the recovery logs over ADB and share them along with a short description of what happened:
+Pull logs over ADB and share them with your ROM/firmware version when reporting bugs to [AshBorn](https://t.me/Ripper_Hybrid):
 
 ```bash
 adb pull /tmp/recovery.log
 adb pull /sdcard/TWRP/logs/
 ```
 
-- `/tmp/recovery.log` is the current recovery session log.
-- `/sdcard/TWRP/logs/` holds saved logs when copied from the recovery UI.
-- If no log file is available, describe the problem clearly, the steps that triggered it, and what ROM/firmware you were using.
+## FAQ
 
-## ❓ FAQ
+<details>
+<summary>Failed to decrypt <code>user 10</code>?</summary>
 
-**Q: Failed to decrypt `user 10`?**
-A: Private Space creates a separate user (`user 10`) with its own password. If it fails to decrypt at first, just decrypt it later using your Private Space password instead of your main lock screen password.
+Private Space creates a separate user (`user 10`) with its own password. Decrypt it separately using your Private Space password instead of your main lock screen password.
 
-**Q: Sideload/ROM flash failed, what should I check?**
-A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
+</details>
 
-**Q: What should I keep handy for unbrick/recovery?**
-A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
+<details>
+<summary>ROM sideload or flash failed?</summary>
 
-**Q: Device shows "Press Power Button To Boot" and won't boot normally?**
-A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
+Flash the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
 
-**Q: Where do I report bugs/issues?**
-A: Share the issue with [logs](#logs) and details to [AshBorn](https://t.me/Ripper_Hybrid).
+</details>
 
-**Q: Where can I get general help for CMF Phone 2 Pro?**
-A: Join the main CMF Phone 2 Pro group: [CMFPhone2_Global](https://t.me/CMFPhone2_Global).
+<details>
+<summary>What should I keep handy for unbricking?</summary>
+
+Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
+
+</details>
+
+<details>
+<summary>Device shows "Press Power Button To Boot" and will not boot normally?</summary>
+
+Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
+
+</details>
+
+<details>
+<summary>Where do I report bugs or get help?</summary>
+
+Report recovery bugs with [logs](#logs) to [AshBorn](https://t.me/Ripper_Hybrid). For general CMF Phone 2 Pro help, join [CMFPhone2_Global](https://t.me/CMFPhone2_Global).
+
+</details>
 
 ## Credits
 
 - TeamWin Recovery Project
 - Nothing for the kernel source and firmware
 - [Nothing Archive](https://github.com/spike0en/nothing_archive) for stock firmware images
-
-## 👤 Author
-
-- [**AshBorn**](https://t.me/Ripper_Hybrid)
+- Maintainer: [**AshBorn**](https://t.me/Ripper_Hybrid)

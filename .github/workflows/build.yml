@@ -343,7 +343,7 @@ jobs:
           BUILD_DATE="$(date -u +%Y%m%d)"
           BUILD_DATE_FMT="$(date -u +%Y-%m-%d)"
           RELEASE_NAME="TWRP-${TWRP_VER}-Unofficial-Galaga"
-          STOCK_IMG_NAME="${RELEASE_NAME}-STOCK.img"
+          STOCK_IMG_NAME="${RELEASE_NAME}-Stock.img"
           INSTALLER_ZIP_NAME="${RELEASE_NAME}-installer.zip"
           ARTIFACT_NAME="${RELEASE_NAME}-${SHORT_SHA}"
           RELEASE_TAG="TWRP-${TWRP_VER}-${BUILD_DATE}"
@@ -408,6 +408,12 @@ jobs:
             cp -v "$ZIP" "$ARTIFACT_DIR/${INSTALLER_ZIP_NAME}"
             echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
             echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+            {
+              echo "TEST_FILES<<EOF"
+              echo "$ARTIFACT_DIR/${INSTALLER_ZIP_NAME}"
+              echo "$ARTIFACT_DIR/${STOCK_IMG_NAME}"
+              echo "EOF"
+            } >> "$GITHUB_ENV"
             ls -la "$ARTIFACT_DIR"
           fi
 
@@ -437,7 +443,7 @@ jobs:
           gh release create "$RELEASE_TAG" "$RELEASE_IMG" "$RELEASE_ZIP" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
-            --notes "Unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Install the -installer.zip from TWRP or OrangeFox on any ROM; it replaces only the TWRP recovery fragment and keeps the ROM's Fragment 0, DTB, and vendor_cmdline. The -STOCK.img is a full stock-based vendor_boot for fastboot; use it only on Stock NothingOS B4.1-261028-1604. Flashing it on a custom ROM overwrites the ROM's modules, DTB, and cmdline."
+            --notes "Unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Install the -installer.zip from TWRP or OrangeFox on any ROM; it replaces only the TWRP recovery fragment and keeps the ROM's Fragment 0, DTB, and vendor_cmdline. The -Stock.img is a full stock-based vendor_boot for fastboot; use it only on Stock NothingOS B4.1-261028-1604. Flashing it on a custom ROM overwrites the ROM's modules, DTB, and cmdline."
 
       - name: Send to Telegram
         if: success()
@@ -449,6 +455,7 @@ jobs:
           MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
           TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
           BUILD_MODE: ${{ env.OUTPUT_MODE }}
+          TEST_FILES: ${{ env.TEST_FILES }}
           BRANCH_NAME: ${{ github.ref_name }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}

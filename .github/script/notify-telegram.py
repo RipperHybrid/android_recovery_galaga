@@ -213,10 +213,6 @@ async def upload_release():
     logs_url = f"{repo_url}/actions/runs/{os.environ['RUN_ID']}"
     banner_path = os.environ.get("BANNER_PATH", ".github/resources/banner.png")
 
-    if not os.path.isfile(banner_path):
-        print(f"Missing banner file: {banner_path}", file=sys.stderr)
-        return 1
-
     start_ts = os.environ.get("BUILD_START_TS", "")
     if start_ts.isdigit():
         secs = max(0, int(time.time()) - int(start_ts))
@@ -225,6 +221,9 @@ async def upload_release():
         duration = "n/a"
 
     if build_mode == "release":
+        if not os.path.isfile(banner_path):
+            print(f"Missing banner file: {banner_path}", file=sys.stderr)
+            return 1
         tag_name = os.environ["RELEASE_TAG"]
         title = os.environ["RELEASE_TITLE"]
         link_url = f"{repo_url}/releases/tag/{tag_name}"
@@ -241,14 +240,25 @@ async def upload_release():
             [Button.url("Logs", logs_url), Button.url("Repo", repo_url)],
         ]
     else:
+        test_files = [
+            p.strip()
+            for p in os.environ.get("TEST_FILES", "").splitlines()
+            if p.strip()
+        ]
+        if not test_files:
+            print("No TEST_FILES specified for test build upload", file=sys.stderr)
+            return 1
+        missing = [p for p in test_files if not os.path.isfile(p)]
+        if missing:
+            print(f"Missing test build file(s): {', '.join(missing)}", file=sys.stderr)
+            return 1
         title = os.environ.get("ARTIFACT_NAME", "").strip() or "Artifact Build"
         label_name = "Branch"
         label_val = os.environ.get("BRANCH_NAME", "").strip() or "artifact"
         link_url = logs_url
         raw_lines = [f"- Artifact build completed on `{label_val}`."]
         buttons = [
-            [Button.url("Download Artifact", logs_url)],
-            [Button.url("Repo", repo_url)],
+            [Button.url("Logs", logs_url), Button.url("Repo", repo_url)],
         ]
 
     caption = build_caption(
@@ -263,15 +273,33 @@ async def upload_release():
     client = TelegramClient(MemorySession(), api_id, api_hash)
     await client.start(bot_token=bot_token)
     try:
-        msg = await client.send_file(
-            chat_target,
-            banner_path,
-            caption=caption,
-            parse_mode="html",
-            force_document=False,
-            buttons=buttons,
-        )
-        print(f"Uploaded message_id: {msg.id}")
+        if build_mode == "release":
+            msg = await client.send_file(
+                chat_target,
+                banner_path,
+                caption=caption,
+                parse_mode="html",
+                force_document=False,
+                buttons=buttons,
+            )
+            print(f"Uploaded message_id: {msg.id}")
+        else:
+            msg = await client.send_file(
+                chat_target,
+                test_files[0],
+                caption=caption,
+                parse_mode="html",
+                force_document=True,
+                buttons=buttons,
+            )
+            print(f"Uploaded message_id: {msg.id}")
+            for extra in test_files[1:]:
+                extra_msg = await client.send_file(
+                    chat_target,
+                    extra,
+                    force_document=True,
+                )
+                print(f"Uploaded message_id: {extra_msg.id}")
     finally:
         await client.disconnect()
     return 0
