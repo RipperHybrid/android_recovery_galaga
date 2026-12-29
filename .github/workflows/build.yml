@@ -270,7 +270,9 @@ jobs:
           fi
 
           RELEASE_NAME="OrangeFox-Unofficial-${DEVICE}-fox_${FOX_BRANCH}"
-          ARTIFACT_NAME="${RELEASE_NAME}-${SHORT_SHA}"
+          STOCK_IMG_NAME="${RELEASE_NAME}-Stock.img"
+          INSTALLER_ZIP_NAME="${RELEASE_NAME}-Universal.zip"
+          ARTIFACT_NAME="OrangeFox-Unofficial-${DEVICE}-fox_${FOX_BRANCH}-${SHORT_SHA}"
           RELEASE_TAG="fox_${FOX_BRANCH}-${PATCH_VERSION}"
           if [ -n "$FOX_VER" ]; then
             RELEASE_TITLE="OrangeFox ${FOX_BRANCH} - ${FOX_VER} Build ${PATCH_VERSION} (Galaga)"
@@ -315,8 +317,8 @@ jobs:
           echo "TAG_EXISTS=$TAG_EXISTS" >> "$GITHUB_ENV"
 
           if [ "$OUTPUT_MODE" = "release" ]; then
-            RELEASE_ZIP="release/${RELEASE_NAME}.zip"
-            RELEASE_IMG="release/${RELEASE_NAME}.img"
+            RELEASE_ZIP="release/${INSTALLER_ZIP_NAME}"
+            RELEASE_IMG="release/${STOCK_IMG_NAME}"
             cp -f "$ZIP" "$RELEASE_ZIP"
             if ! unzip -l "$ZIP" recovery.img >/dev/null 2>&1; then
               echo "ERROR: recovery.img not found in $ZIP" >&2
@@ -339,14 +341,19 @@ jobs:
             ls -lh release
           else
             ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
-            mkdir -p "$ARTIFACT_DIR"
+            mkdir -p "$ARTIFACT_DIR" tg-upload
             if [ -n "$ZIP" ]; then
               unzip -q "$ZIP" -d "$ARTIFACT_DIR"
+              TEST_FILE="tg-upload/${ARTIFACT_NAME}-Universal.zip"
+              cp -f "$ZIP" "$TEST_FILE"
             else
-              cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
+              cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}-Stock.img"
+              TEST_FILE="tg-upload/${ARTIFACT_NAME}-Stock.img"
+              cp -f "$IMG" "$TEST_FILE"
             fi
             echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
             echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
+            echo "TEST_FILES=$TEST_FILE" >> "$GITHUB_ENV"
             ls -la "$ARTIFACT_DIR"
           fi
 
@@ -392,6 +399,7 @@ jobs:
           MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
           TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
           BUILD_MODE: ${{ env.OUTPUT_MODE }}
+          TEST_FILES: ${{ env.TEST_FILES }}
           BRANCH_NAME: ${{ github.ref_name }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}

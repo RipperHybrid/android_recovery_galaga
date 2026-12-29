@@ -2,7 +2,9 @@
 
 ![OrangeFox Recovery for Nothing CMF Phone 2 Pro (galaga)](.github/resources/banner.png)
 
-Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
+Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, model `A001`, MediaTek MT6878). Because the device has no dedicated recovery partition, recovery lives inside `vendor_boot`.
+
+Tested on NothingOS `B4.1-261028-1604`. See [CHANGELOG.md](CHANGELOG.md) for tested ROMs.
 
 ## Device specifications
 
@@ -18,26 +20,20 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, mo
 | Current | Android 16, NothingOS 4.1, `B4.1-261028-1604` |
 | Vendor | Android 14, SDK 34 |
 
-## 📌 Status
+## Flash
 
-Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG, flashlight, KernelSU and KernelSU Next support). Tested on November stock firmware (`B4.1-261028-1604`). See [CHANGELOG.md](CHANGELOG.md) for tested ROMs. Use with caution.
-
-## ⚡ Flash
-
-Download the latest build from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases).
+Download the latest build from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases). Your bootloader must be unlocked.
 
 ### ADB sideload (zip, recommended)
 
-Use this on both stock and custom ROMs when a recovery is already booted. The installer replaces only the recovery ramdisk inside `vendor_boot` and keeps your ROM's own kernel modules, DTB, and cmdline intact.
+Sideload from your **ROM's own recovery** (not from the standalone OrangeFox `.img`). The `.zip` keeps whatever `vendor_boot` is already installed and swaps only the recovery ramdisk, so sideloading on top of the stock `.img` keeps stock's modules, DTB, and cmdline.
 
 ```bash
 adb reboot recovery
 adb sideload OrangeFox-Unofficial-galaga-fox_14.1.zip
 ```
 
-### Fastboot (img)
-
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. The standalone `.img` is built on `Stock_B4.1-261028-1604` and replaces the full `vendor_boot` partition, which can cause issues (such as low-brightness screen flickering) on custom ROMs like LineageOS 24. Prefer the `.zip` above when running a custom ROM.
+### Fastboot (img, stock only)
 
 ```bash
 adb reboot bootloader
@@ -45,52 +41,65 @@ fastboot flash vendor_boot OrangeFox-Unofficial-galaga-fox_14.1.img
 fastboot reboot recovery
 ```
 
-## 📝 Notes
+> [!WARNING]
+> The standalone `.img` is built on NothingOS `B4.1-261028-1604` and replaces the entire `vendor_boot` partition. On custom ROMs (such as LineageOS 24), use the `.zip` above to avoid issues like low-brightness screen flickering.
 
-- Always keep the stock `vendor_boot.img` for your current firmware handy in case you need to revert.
-- Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
-- Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
-- Never format `/persist`. It holds the device security keys.
+## Notes
+
+- Keep a backup of your current ROM's `vendor_boot.img` handy in case you need to revert.
+- Reinstall the `.zip` after switching ROMs or taking an OTA so OrangeFox stays on the new slot.
+- Only safe slot images are exposed. Firmware and identity partitions are intentionally hidden.
+- Keep `/metadata` on f2fs and never format `/persist` (holds device security keys).
 
 ## Logs
 
-If you run into a bug or flash issue, pull the recovery logs over ADB and share them along with a short description of what happened:
+Pull logs over ADB and share them with your ROM/firmware version when reporting bugs to [AshBorn](https://t.me/Ripper_Hybrid):
 
 ```bash
 adb pull /data/recovery/log.gz
 adb pull /data/recovery/last_log.gz
 ```
 
-- `log.gz` is the current recovery log.
-- `last_log.gz` is the log from the previous boot/session.
-- If no log file is available, describe the problem clearly, the steps that triggered it, and what ROM/firmware you were using.
+## FAQ
 
-## ❓ FAQ
+<details>
+<summary>Failed to decrypt <code>user 10</code>?</summary>
 
-**Q: Failed to decrypt `user 10`?**
-A: Private Space creates a separate user (`user 10`) with its own password. If it fails to decrypt at first, just decrypt it later using your Private Space password instead of your main lock screen password.
+Private Space creates a separate user (`user 10`) with its own password. Decrypt it separately using your Private Space password instead of your main lock screen password.
 
-**Q: Sideload/ROM flash failed, what should I check?**
-A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
+</details>
 
-**Q: What should I keep handy for unbrick/recovery?**
-A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
+<details>
+<summary>ROM sideload or flash failed?</summary>
 
-**Q: Device shows "Press Power Button To Boot" and won't boot normally?**
-A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
+Flash the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
 
-**Q: Where do I report bugs/issues?**
-A: Share the issue with [logs](#logs) and details to [AshBorn](https://t.me/Ripper_Hybrid).
+</details>
 
-**Q: Where can I get general help for CMF Phone 2 Pro?**
-A: Join the main CMF Phone 2 Pro group: [CMFPhone2_Global](https://t.me/CMFPhone2_Global).
+<details>
+<summary>What should I keep handy for unbricking?</summary>
+
+Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
+
+</details>
+
+<details>
+<summary>Device shows "Press Power Button To Boot" and will not boot normally?</summary>
+
+Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
+
+</details>
+
+<details>
+<summary>Where do I report bugs or get help?</summary>
+
+Report recovery bugs with [logs](#logs) to [AshBorn](https://t.me/Ripper_Hybrid). For general CMF Phone 2 Pro help, join [CMFPhone2_Global](https://t.me/CMFPhone2_Global).
+
+</details>
 
 ## Credits
 
 - OrangeFox Recovery Project and TeamWin
 - Nothing for the kernel source and firmware
 - [Nothing Archive](https://github.com/spike0en/nothing_archive) for stock firmware images
-
-## 👤 Author
-
-- [**AshBorn**](https://t.me/Ripper_Hybrid)
+- Maintainer: [**AshBorn**](https://t.me/Ripper_Hybrid)
