@@ -7,6 +7,9 @@ img=$1
 zip=$2
 test -f "$img"
 
+mkdir -p "$(dirname "$zip")"
+zip="$(cd "$(dirname "$zip")" && pwd)/$(basename "$zip")"
+
 script_dir=$(cd "$(dirname "$0")" && pwd)
 device=$script_dir/../..
 work=$(dirname "$img")/galaga-installer

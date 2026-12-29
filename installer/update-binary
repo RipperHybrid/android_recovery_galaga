@@ -8,8 +8,8 @@ FD="${2:-1}"
 TMP=/tmp/twrp_vendor_boot_install
 
 ui_print() {
-    echo "ui_print $1" > "$FD"
-    echo "ui_print" > "$FD"
+    echo "ui_print $1" > "/proc/self/fd/$FD"
+    echo "ui_print" > "/proc/self/fd/$FD"
     echo "$1"
 }
 
