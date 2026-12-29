@@ -53,6 +53,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
     export OF_UNBIND_SDCARD_F2FS=1
     export OF_USE_DMCTL=1
     export OF_LOOP_DEVICE_ERRORS_TO_LOG=1
+    export OF_VIBRATION_DEFAULTS="20,10,40" # button,keyboard,action (ms)
 
     # Lights
     export OF_FLASHLIGHT_ENABLE=1
