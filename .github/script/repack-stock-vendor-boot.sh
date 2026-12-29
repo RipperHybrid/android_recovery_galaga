@@ -275,68 +275,85 @@ if [ -n "$zip" ]; then
     rm -rf "$zipwork"
     mkdir -p "$zipwork"
     unzip -q "$zip" -d "$zipwork"
-    patched=0
+    update_binary=$zipwork/META-INF/com/google/android/update-binary
+    if [ ! -f "$update_binary" ] || ! grep -qE '^FOX_INSTALLER_VENDOR_BOOT_RAMDISK_INSTALL="?1"?$' "$update_binary"; then
+        echo "ERROR: $(basename "$zip") does not have FOX_INSTALLER_VENDOR_BOOT_RAMDISK_INSTALL enabled" >&2
+        exit 1
+    fi
+    if [ ! -f "$zipwork/magiskboot" ]; then
+        echo "ERROR: $(basename "$zip") is missing magiskboot for ramdisk-only install" >&2
+        exit 1
+    fi
+    ramdisk_entries=()
     if [ -f "$zipwork/recovery.img" ]; then
         cp -f "$output" "$zipwork/recovery.img"
         echo "patched recovery.img in $(basename "$zip")"
-        patched=1
     fi
-    if [ -f "$zipwork/vendor_ramdisk_recovery.cpio" ]; then
-        cp -f "$work/twrp.lz4" "$zipwork/vendor_ramdisk_recovery.cpio"
-        echo "patched vendor_ramdisk_recovery.cpio in $(basename "$zip")"
-        patched=1
-    fi
-    if [ "$patched" = 1 ]; then
-        # The zip must carry the repacked image
-        # Flashing the plain-build recovery.img does not boot
-        if [ -f "$zipwork/recovery.img" ] && ! cmp -s "$output" "$zipwork/recovery.img"; then
-            echo "ERROR: recovery.img in $(basename "$zip") is not the repacked image" >&2
-            exit 1
+    for entry in vendor_ramdisk_recovery.cpio vendor_ramdisk/recovery.cpio; do
+        if [ -f "$zipwork/$entry" ]; then
+            cp -f "$work/twrp.lz4" "$zipwork/$entry"
+            echo "patched $entry in $(basename "$zip")"
+            ramdisk_entries+=("$entry")
         fi
-        if [ -f "$zipwork/vendor_ramdisk_recovery.cpio" ] && ! cmp -s "$work/twrp.lz4" "$zipwork/vendor_ramdisk_recovery.cpio"; then
-            echo "ERROR: vendor_ramdisk_recovery.cpio in $(basename "$zip") is not the repacked ramdisk" >&2
-            exit 1
-        fi
-        find "$zipwork/META-INF" -type f -name 'update-binary' -exec chmod 755 {} + 2>/dev/null || true
-        rm -f "$zipwork/META-INF/"*.RSA "$zipwork/META-INF/"*.DSA "$zipwork/META-INF/"*.EC \
-            "$zipwork/META-INF/"*.SF "$zipwork/META-INF/MANIFEST.MF"
-        # Rebuild the zip so both the file and the extracted tree carry the repacked image
-        test -n "$(command -v zip)"
-        zip_unsigned="$work/unsigned.zip"
-        rm -f "$zip" "$zip_unsigned"
-        ( cd "$zipwork" && zip -qr9 "$zip_unsigned" . )
-        # Re-sign with OrangeFox's zipsigner-3.0.jar (same key/format as OrangeFox_A16.sh).
-        zipsigner=$top/vendor/recovery/signature/zipsigner-3.0.jar
-        test -f "$zipsigner"
-        java_bin=$(command -v java)
-        test -n "$java_bin"
-        "$java_bin" -jar "$zipsigner" "$zip_unsigned" "$zip"
-        rm -f "$zip_unsigned"
-        zip_entries=$(unzip -Z1 "$zip")
-        grep -qx 'META-INF/MANIFEST.MF' <<< "$zip_entries" || {
-            echo "ERROR: signed $(basename "$zip") is missing META-INF/MANIFEST.MF" >&2
-            exit 1
-        }
-        grep -qE '^META-INF/.*\.SF$' <<< "$zip_entries" || {
-            echo "ERROR: signed $(basename "$zip") is missing signature file (.SF)" >&2
-            exit 1
-        }
-        grep -qE '^META-INF/.*\.(RSA|DSA|EC)$' <<< "$zip_entries" || {
-            echo "ERROR: signed $(basename "$zip") is missing signature block (.RSA/.DSA/.EC)" >&2
-            exit 1
-        }
-        if [ -f "$zipwork/recovery.img" ] && ! unzip -p "$zip" recovery.img | cmp -s "$output" -; then
-            echo "ERROR: recovery.img in signed $(basename "$zip") does not match $output" >&2
-            exit 1
-        fi
-        if [ -f "$zip.md5" ]; then
-            ( cd "$(dirname "$zip")" && md5sum "$(basename "$zip")" > "$(basename "$zip").md5" )
-        fi
-        echo "rebuilt and signed $(basename "$zip") with the repacked recovery.img"
-    else
-        echo "ERROR: no patchable image/ramdisk found in $(basename "$zip")" >&2
+    done
+    if [ "${#ramdisk_entries[@]}" -eq 0 ]; then
+        echo "ERROR: $(basename "$zip") is missing recovery ramdisk fragment for ramdisk-only install" >&2
         exit 1
     fi
+    # The zip must carry the repacked image and ramdisk fragment
+    # Flashing the plain-build recovery.img or ramdisk does not boot
+    if [ -f "$zipwork/recovery.img" ] && ! cmp -s "$output" "$zipwork/recovery.img"; then
+        echo "ERROR: recovery.img in $(basename "$zip") is not the repacked image" >&2
+        exit 1
+    fi
+    for entry in "${ramdisk_entries[@]}"; do
+        if ! cmp -s "$work/twrp.lz4" "$zipwork/$entry"; then
+            echo "ERROR: $entry in $(basename "$zip") is not the repacked ramdisk" >&2
+            exit 1
+        fi
+    done
+    find "$zipwork/META-INF" -type f -name 'update-binary' -exec chmod 755 {} + 2>/dev/null || true
+    rm -f "$zipwork/META-INF/"*.RSA "$zipwork/META-INF/"*.DSA "$zipwork/META-INF/"*.EC \
+        "$zipwork/META-INF/"*.SF "$zipwork/META-INF/MANIFEST.MF"
+    # Rebuild the zip so both the file and the extracted tree carry the repacked image
+    test -n "$(command -v zip)"
+    zip_unsigned="$work/unsigned.zip"
+    rm -f "$zip" "$zip_unsigned"
+    ( cd "$zipwork" && zip -qr9 "$zip_unsigned" . )
+    # Re-sign with OrangeFox's zipsigner-3.0.jar (same key/format as OrangeFox_A16.sh).
+    zipsigner=$top/vendor/recovery/signature/zipsigner-3.0.jar
+    test -f "$zipsigner"
+    java_bin=$(command -v java)
+    test -n "$java_bin"
+    "$java_bin" -jar "$zipsigner" "$zip_unsigned" "$zip"
+    rm -f "$zip_unsigned"
+    zip_entries=$(unzip -Z1 "$zip")
+    grep -qx 'META-INF/MANIFEST.MF' <<< "$zip_entries" || {
+        echo "ERROR: signed $(basename "$zip") is missing META-INF/MANIFEST.MF" >&2
+        exit 1
+    }
+    grep -qE '^META-INF/.*\.SF$' <<< "$zip_entries" || {
+        echo "ERROR: signed $(basename "$zip") is missing signature file (.SF)" >&2
+        exit 1
+    }
+    grep -qE '^META-INF/.*\.(RSA|DSA|EC)$' <<< "$zip_entries" || {
+        echo "ERROR: signed $(basename "$zip") is missing signature block (.RSA/.DSA/.EC)" >&2
+        exit 1
+    }
+    if [ -f "$zipwork/recovery.img" ] && ! unzip -p "$zip" recovery.img | cmp -s "$output" -; then
+        echo "ERROR: recovery.img in signed $(basename "$zip") does not match $output" >&2
+        exit 1
+    fi
+    for entry in "${ramdisk_entries[@]}"; do
+        if ! unzip -p "$zip" "$entry" | cmp -s "$work/twrp.lz4" -; then
+            echo "ERROR: $entry in signed $(basename "$zip") does not match $work/twrp.lz4" >&2
+            exit 1
+        fi
+    done
+    if [ -f "$zip.md5" ]; then
+        ( cd "$(dirname "$zip")" && md5sum "$(basename "$zip")" > "$(basename "$zip").md5" )
+    fi
+    echo "rebuilt and signed $(basename "$zip") with the repacked recovery image and ramdisk"
 fi
 
 ls -l "$output"
