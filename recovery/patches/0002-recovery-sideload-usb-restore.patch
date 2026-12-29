@@ -1,16 +1,14 @@
 From: AshBorn <anishsingh5652@gmail.com>
-Subject: [PATCH] recovery: restore USB after sideload without waiting on MTP
+Subject: [PATCH] recovery: fix sideload USB restore and A/B OTA prep
 
-adbsideload() stops MTP, then twrp_sideload() restores the saved sys.usb.state.
-The saved state is normally "mtp,adb".
-While MTP is stopped, sys.usb.ffs.mtp.ready is 0 and configfs never sets that state.
-SetUsbConfig() waits for sys.usb.state with no timeout, so the restore hangs.
-The action thread never reaches operation_end() and the host loses the device.
-Bound the wait to 5 s.
-Skip any MTP state while MTP is stopped and leave the gadget at none.
+SetUsbConfig() waits without a timeout for sys.usb.state.
+Bound the wait to 5 s and leave the gadget at none while MTP is stopped.
+Run pre_rom_flash.sh before update_engine_sideload for non-snapshot A/B OTA.
+
 ---
  twrpinstall/adb_install.cpp | 20 +++++++++++++++++---
- 1 file changed, 17 insertions(+), 3 deletions(-)
+ twrpinstall/twinstall.cpp   |  2 ++
+ 2 files changed, 19 insertions(+), 3 deletions(-)
 
 diff --git a/twrpinstall/adb_install.cpp b/twrpinstall/adb_install.cpp
 index 5486b7e..a2c79e0 100755
@@ -57,5 +55,17 @@ index 5486b7e..a2c79e0 100755
      }
    }
  
+diff --git a/twrpinstall/twinstall.cpp b/twrpinstall/twinstall.cpp
+--- a/twrpinstall/twinstall.cpp
++++ b/twrpinstall/twinstall.cpp
+@@ -334,6 +334,8 @@ int TWinstall_zip(const char* path, int* wipe_cache, bool check_for_digest) {
+ 			PartitionManager.Mount_By_Path("/vendor", false);
+ 			TWFunc::copy_file("/system/bin/sh", "/tmp/sh", 0755);
+ 			mount("/tmp/sh", "/system/bin/sh", "auto", MS_BIND, NULL);
++			// Snapshot COW on /data fails dm-linear while /data is mounted.
++			TWFunc::check_and_run_script("/system/bin/pre_rom_flash.sh", "Virtual A/B OTA preparation");
+ 			ret_val = Run_Update_Binary(path, wipe_cache, AB_OTA_ZIP_TYPE);
+ 			umount("/system/bin/sh");
+ 			unlink("/tmp/sh");
 -- 
 2.43.0
