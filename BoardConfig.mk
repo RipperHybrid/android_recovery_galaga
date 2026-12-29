@@ -41,6 +41,7 @@ OVERRIDE_TARGET_FLATTEN_APEX := true
 
 # Bootloader
 TARGET_BOOTLOADER_BOARD_NAME := galaga
+TARGET_OTA_ASSERT_DEVICE := galaga,Galaga,A001
 TARGET_NO_BOOTLOADER := true
 
 # Resolution

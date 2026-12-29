@@ -1,24 +1,15 @@
 From: AshBorn <anishsingh0119@gmail.com>
 Subject: [PATCH] recovery: fix ICS haptics stop and lower default durations
 
-The ICS driver ignores activate 1 and only plays preset 101, and runs far
-longer than requested when not stopped. Find the LED haptics node at
-runtime since this device names it vibrator_nt.
-
-On ICS (detected by its playlist node), write duration in ms before
-activate 101 so the driver's own hrtimer stops preset 101 cleanly after
-the requested time, without spawning a userspace stop thread per tap.
-Non-ICS LED nodes keep duration plus activate 1, falling back to
-timed_output when no LED node is present.
+The ICS driver ignores duration and always runs for 5 s. Stop it when the
+timeout ends, and find the node at runtime since this device calls it vibrator_nt.
 
 Lower default button, keyboard, and action vibration durations from
-80/40/160 ms to 20/10/40 ms so first boot and Restore Defaults feel lighter.
-Saved .twrps values still override these when present, and 0 still
-disables each category.
+80/40/160 ms to 20/10/40 ms. Saved .twrps values still override these.
 ---
- data.cpp          |   6 +++---
- minuitwrp/events.cpp|  73 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++------
- 2 files changed, 70 insertions(+), 9 deletions(-)
+ data.cpp             |  6 +++---
+ minuitwrp/events.cpp | 94 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 89 insertions(+), 11 deletions(-)
 
 diff --git a/data.cpp b/data.cpp
 --- a/data.cpp
@@ -37,10 +28,20 @@ diff --git a/data.cpp b/data.cpp
  #else
  	LOGINFO("TW_NO_HAPTICS := true\n");
 
-diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
 --- a/minuitwrp/events.cpp
 +++ b/minuitwrp/events.cpp
-@@ -61,9 +61,6 @@
+@@ -27,9 +27,8 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <fstream>
+-#ifdef USE_QTI_AIDL_HAPTICS_FIX_OFF
++#include <atomic>
+ #include <thread>
+-#endif
+ 
+ #ifdef USE_QTI_HAPTICS
+ #include <android/hardware/vibrator/1.2/IVibrator.h>
+@@ -61,9 +60,6 @@
  #define VIBRATOR_TIMEOUT_FILE	"/sys/class/timed_output/vibrator/enable"
  #define VIBRATOR_TIME_MS    50
  
@@ -50,7 +51,7 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
  #ifndef SYN_REPORT
  #define SYN_REPORT          0x00
  #endif
-@@ -147,6 +144,49 @@
+@@ -147,6 +143,64 @@
  
  #ifndef TW_NO_HAPTICS
  #ifndef TW_HAPTICS_TSPDRV
@@ -97,10 +98,25 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
 +    return false;
 +}
 +
++/*
++ * activate always runs 5 s, so stop it through reg 0x12 after the timeout.
++ */
++static void ics_haptics_stop_later(const std::string& dir, int timeout_ms)
++{
++    static std::atomic<unsigned> request{0};
++
++    const unsigned mine = ++request;
++    std::thread([dir, timeout_ms, mine] {
++        usleep(timeout_ms * 1000);
++        if (request.load() == mine)
++            write_to_file(dir + "/reg", "12 0");
++    }).detach();
++}
++
  int vibrate(int timeout_ms)
  {
      if (timeout_ms > 10000) timeout_ms = 1000;
-@@ -182,9 +222,30 @@
+@@ -182,9 +236,33 @@
          write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
      }
  #else
@@ -109,22 +125,25 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
 -        write_to_file(LEDS_HAPTICS_ACTIVATE_FILE, "1");
 +    static std::string haptics_dir;
 +    static bool haptics_ics = false;
++    static bool haptics_timed = false;
 +    static bool haptics_probed = false;
 +    if (!haptics_probed) {
 +        haptics_probed = true;
 +        if (find_leds_haptics(haptics_dir)) {
-+            // ICS ignores activate 1 and plays preset 101 instead.
++            // ICS ignores activate 1.
 +            haptics_ics = std::ifstream(haptics_dir + "/playlist").good();
++            haptics_timed = haptics_ics &&
++                            std::ifstream(haptics_dir + "/reg").good();
 +        }
 +    }
 +
 +    if (!haptics_dir.empty()) {
 +        if (haptics_ics) {
 +            if (timeout_ms > 0) {
-+                // Driver hrtimer stops preset 101 after duration ms.
-+                write_to_file(haptics_dir + "/duration", tout);
 +                write_to_file(haptics_dir + "/activate", "101");
-+            } else if (std::ifstream(haptics_dir + "/reg").good()) {
++                if (haptics_timed)
++                    ics_haptics_stop_later(haptics_dir, timeout_ms);
++            } else if (haptics_timed) {
 +                write_to_file(haptics_dir + "/reg", "12 0");
 +            }
 +        } else {
