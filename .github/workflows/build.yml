@@ -142,7 +142,7 @@ jobs:
                   projects[el.get("path") or el.get("name")] = el
 
           with open(sys.argv[1], "w") as out:
-              for path in ("bootable/recovery", "vendor/twrp", "system/vold"):
+              for path in ("bootable/recovery", "vendor/twrp", "system/vold", "system/core"):
                   el = projects.get(path)
                   if el is None:
                       raise SystemExit(f"Project {path} not found in manifest for branch {branch}")
@@ -184,6 +184,7 @@ jobs:
             case "$(basename "$PATCH")" in
               *vold*) TARGET="twrp/system/vold"; P=3 ;;
               *vendor*) TARGET="twrp/vendor/twrp"; P=1 ;;
+              *system-core*) TARGET="twrp/system/core"; P=1 ;;
               *) TARGET="twrp/bootable/recovery"; P=1 ;;
             esac
             echo "Checking $(basename "$PATCH") in $TARGET"
@@ -295,6 +296,7 @@ jobs:
             case "$(basename "$PATCH")" in
               *vold*) TARGET="twrp/system/vold"; P=3 ;;
               *vendor*) TARGET="twrp/vendor/twrp"; P=1 ;;
+              *system-core*) TARGET="twrp/system/core"; P=1 ;;
               *) TARGET="twrp/bootable/recovery"; P=1 ;;
             esac
             echo "Checking $PATCH in $TARGET"
@@ -308,6 +310,8 @@ jobs:
           git -C twrp/system/vold diff --stat
           echo "Applied vendor patches:"
           git -C twrp/vendor/twrp diff --stat
+          echo "Applied system/core patches:"
+          git -C twrp/system/core diff --stat
 
       - name: Build TWRP
         working-directory: twrp

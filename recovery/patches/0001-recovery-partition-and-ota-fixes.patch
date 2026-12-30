@@ -1,17 +1,10 @@
 From: AshBorn <anishsingh0119@gmail.com>
-Subject: [PATCH] recovery: wait for TEE services with a deadline before decrypting
+Subject: [PATCH] recovery: partition manager, wipe, and pre-ROM OTA fixes
 
-Trustonic TEE modules load just before Decrypt_Data() runs.
-Metadata decrypt blocks until KeyMint and keystore2 are up.
-A dead TEE leaves recovery on the splash screen.
-Poll both services with a 10 s deadline.
-Skip decryption on timeout so recovery reaches the UI.
-
-Also remove obsolete AOSP 14 FDE cryptfs calls from partitionmanager.cpp;
-they no longer exist in vold and break compilation.
+Wait for Trustonic KeyMint/keystore2 with a 10 s deadline before decrypting,
+stop mobicore before Format Data, keep pl_a/pl_b during super cleanup, run
+pre_rom_flash.sh after data wipes, and skip rm-rf wipe for raw emmc partitions.
 ---
- partitionmanager.cpp | 118 +++++++++++++++++++++++++++++++++++++--------------
- 1 file changed, 87 insertions(+), 31 deletions(-)
 
 diff --git a/partitionmanager.cpp b/partitionmanager.cpp
 index 171fecc..a18011f 100755
@@ -184,13 +177,6 @@ index 171fecc..a18011f 100755
  	// Unmount any partitions that were needed for decrypt
  	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
 
-From: AshBorn <anishsingh5652@gmail.com>
-Subject: [PATCH] recovery: prepare non-snapshot A/B OTA after data wipe
-
----
- partitionmanager.cpp | 11 +++++++++--
- 1 file changed, 9 insertions(+), 2 deletions(-)
-
 diff --git a/partitionmanager.cpp b/partitionmanager.cpp
 index a18011f..33a2315 100644
 --- a/partitionmanager.cpp
@@ -235,5 +221,57 @@ index a18011f..33a2315 100644
  			gui_print_color("error", "Unable to format data.\n");
  			gui_print_color("error", "If data was busy, reboot recovery and try Format Data again.\n");
  		}
--- 
-2.43.0
+
+diff --git a/partition.cpp b/partition.cpp
+index 8c53567..16ed8b3 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -708,22 +708,7 @@ void TWPartition::Setup_Data_Partition(bool Display_Error) {
+ 	} else if (!Mount(false)) {
+ 		if (Is_Present) {
+ 			if (Key_Directory.empty()) {
+-				set_partition_data(Use_Original_Path ? Original_Path.c_str() : Actual_Block_Device.c_str(), Crypto_Key_Location.c_str());
+-				if (cryptfs_check_footer() == 0) {
+-					Is_Encrypted = true;
+-					Is_Decrypted = false;
+-					Can_Be_Mounted = false;
+-					Current_File_System = "emmc";
+-					Setup_Image();
+-					DataManager::SetValue(TW_CRYPTO_PWTYPE, cryptfs_get_password_type());
+-					DataManager::SetValue("tw_crypto_pwtype_0", cryptfs_get_password_type());
+-					DataManager::SetValue(TW_CRYPTO_PASSWORD, "");
+-					DataManager::SetValue("tw_crypto_display", "");
+-					if (datamedia)
+-						Setup_Data_Media();
+-				} else {
+-					gui_err("mount_data_footer=Could not mount /data and unable to find crypto footer.");
+-				}
++				gui_err("mount_data_footer=Could not mount /data and unable to find crypto footer.");
+ 			} else {
+ 				Is_Encrypted = true;
+ 				Is_Decrypted = false;
+@@ -1811,7 +1796,11 @@ bool TWPartition::Wipe(string New_File_System) {
+ 		recreate_media = false;
+ 	} else {
+ 		DataManager::GetValue(TW_RM_RF_VAR, check);
+-		if (check || Use_Rm_Rf)
++		// rm-rf requires a mountable filesystem; raw emmc partitions (e.g. /frp) must
++		// use the block-discard path even when the global rm-rf setting is enabled.
++		if (New_File_System == "emmc")
++			wiped = BlkDiscard();
++		else if (check || Use_Rm_Rf)
+ 			wiped = Wipe_RMRF();
+ 		else if (New_File_System == "ext4")
+ 			wiped = Wipe_EXT4();
+@@ -2159,11 +2148,6 @@ bool TWPartition::Wipe_Encryption() {
+ #ifdef TW_INCLUDE_CRYPTO
+ 	if (!UnMount(true))
+ 		return false;
+-	if (Is_Decrypted && !Decrypted_Block_Device.empty()) {
+-		if (delete_crypto_blk_dev((char*)("userdata")) != 0) {
+-			LOGERR("Error deleting crypto block device, continuing anyway.\n");
+-		}
+-	}
+ #endif
+ 	Has_Data_Media = false;
+ 	Decrypted_Block_Device = "";

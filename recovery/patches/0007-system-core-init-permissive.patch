@@ -1,0 +1,30 @@
+From: AshBorn <anishsingh0119@gmail.com>
+Subject: [PATCH] system-core: boot recovery init in permissive SELinux mode
+
+Galaga shares vendor_cmdline between Android and recovery, so passing
+androidboot.selinux=permissive leaks permissive mode into normal Android
+boots. Writing /sys/fs/selinux/enforce from init.recovery.mt6878.rc fails
+under enforcing init sepolicy.
+
+Force IsEnforcing() to return false in recovery's /system/bin/init so
+SetupSelinux() switches to permissive before transitioning to u:r:init:s0.
+Normal Android boots use /system/bin/init from /system and stay enforcing.
+---
+ init/selinux.cpp | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/init/selinux.cpp b/init/selinux.cpp
+--- a/init/selinux.cpp
++++ b/init/selinux.cpp
+@@ -105,10 +105,7 @@
+ }
+ 
+ bool IsEnforcing() {
+-    if (ALLOW_PERMISSIVE_SELINUX) {
+-        return StatusFromProperty() == SELINUX_ENFORCING;
+-    }
+-    return true;
++    return false;
+ }
+ 
+ // Forks, executes the provided program in the child, and waits for the completion in the parent.
