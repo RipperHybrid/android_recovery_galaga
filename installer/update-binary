@@ -1,26 +1,200 @@
 #!/system/bin/sh
-# Replace only the recovery fragment in both vendor_boot slots.
-# Fragment 0, DTB, and vendor_cmdline stay from the installed ROM.
-set -e
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Ramdisk-only vendor_boot installer for TWRP (galaga).
+# Adapted from OrangeFox Recovery Project update-binary (DarthJabba9, Ctapchuk).
 
-ZIP="$3"
-FD="${2:-1}"
-TMP=/tmp/twrp_vendor_boot_install
+TARGET_DEVICE="galaga"
+TARGET_DEVICE_ALT="Galaga,A001"
+
+GETPROP=$(command -v getprop 2>/dev/null)
+if [ -z "$GETPROP" ]; then
+    GETPROP=/system/bin/getprop
+    [ ! -e "$GETPROP" ] && GETPROP=/sbin/getprop
+    [ ! -e "$GETPROP" ] && GETPROP=$(command -v resetprop 2>/dev/null)
+fi
+
+PRODUCT_DEVICE=""
+[ -n "$GETPROP" ] && PRODUCT_DEVICE=$($GETPROP "ro.product.device")
+
+DEV_BLOCK_ROOT=/dev/block/by-name
+VENDOR_BOOT_PARTITION="$DEV_BLOCK_ROOT/vendor_boot"
+
+SCREEN=/proc/self/fd/${2:-1}
+ZIPFILE="$3"
+
+BOOTMODE=false
+ps 2>/dev/null | grep zygote | grep -v grep >/dev/null 2>&1 && BOOTMODE=true
+$BOOTMODE || ps -A 2>/dev/null | grep zygote | grep -v grep >/dev/null 2>&1 && BOOTMODE=true
+
+if [ "$BOOTMODE" = "true" ]; then
+    TMP_DIR=/dev/tmp
+else
+    TMP_DIR=/tmp
+fi
+mkdir -p "$TMP_DIR"
+EX_DIR="$TMP_DIR/twrp_installer"
 
 ui_print() {
-    echo "ui_print $1" > "/proc/self/fd/$FD"
-    echo "ui_print" > "/proc/self/fd/$FD"
-    echo "$1"
+    if [ "$BOOTMODE" = "true" ]; then
+        echo "$1"
+    else
+        while [ $# -gt 0 ]; do
+            printf 'ui_print %s\nui_print\n' "$1" > "$SCREEN"
+            shift
+        done
+    fi
 }
 
-ui_print "Installing TWRP recovery fragment into vendor_boot..."
-mkdir -p "$TMP"
-unzip -p "$ZIP" installer/vendor_boot_swap.py > "$TMP/vendor_boot_swap.py"
-unzip -p "$ZIP" installer/recovery.cpio.lz4 > "$TMP/recovery.cpio.lz4"
-PYTHON=/system/bin/python3
-[ -x "$PYTHON" ] || PYTHON=/system/bin/python
-"$PYTHON" "$TMP/vendor_boot_swap.py" "$TMP/recovery.cpio.lz4"
-rm -rf "$TMP"
-sync
-ui_print "TWRP installed."
-exit 0
+abort() {
+    ui_print "$*"
+    rm -rf "$EX_DIR"
+    exit 1
+}
+
+file_size() {
+    if [ ! -f "$1" ]; then
+        echo 0
+        return
+    fi
+    if command -v stat >/dev/null 2>&1; then
+        stat -c %s "$1" 2>/dev/null && return
+    fi
+    wc -c < "$1" | tr -d '[:space:]'
+}
+
+check_device() {
+    local dev_lc
+    local allowed
+    dev_lc=$(printf '%s' "$PRODUCT_DEVICE" | tr 'A-Z' 'a-z')
+    for allowed in "$TARGET_DEVICE" $(printf '%s' "$TARGET_DEVICE_ALT" | tr ',' ' '); do
+        if [ "$dev_lc" = "$(printf '%s' "$allowed" | tr 'A-Z' 'a-z')" ]; then
+            ui_print "- TWRP 14.1 for $PRODUCT_DEVICE ..."
+            return
+        fi
+    done
+    abort "E3004: This package is for $TARGET_DEVICE. This device ($PRODUCT_DEVICE) is not supported."
+}
+
+MAGISKBOOT_BIN=""
+
+find_magiskboot() {
+    MAGISKBOOT_BIN="$EX_DIR/magiskboot"
+    if [ ! -e "$MAGISKBOOT_BIN" ]; then
+        for candidate in /system/bin/magiskboot /sbin/magiskboot "$(command -v magiskboot 2>/dev/null)"; do
+            if [ -n "$candidate" ] && [ -e "$candidate" ]; then
+                MAGISKBOOT_BIN="$candidate"
+                break
+            fi
+        done
+    fi
+    [ -e "$MAGISKBOOT_BIN" ] || abort "- Cannot find magiskboot. Quitting."
+    chmod 0755 "$MAGISKBOOT_BIN" || abort "- Cannot mark magiskboot executable."
+}
+
+install_vendor_boot_ramdisk() {
+    local slot
+    local src_part
+    local target_ram=""
+    local part_size
+    local new_size
+    local part
+
+    cd "$EX_DIR" || abort "- Cannot enter installer working directory."
+    find_magiskboot
+
+    if [ ! -f "vendor_ramdisk_recovery.cpio" ]; then
+        abort "- Missing vendor_ramdisk_recovery.cpio in installer zip."
+    fi
+    mv -f vendor_ramdisk_recovery.cpio twrp_vendor_ramdisk || abort "- Cannot stage recovery ramdisk."
+
+    slot=""
+    [ -n "$GETPROP" ] && slot=$($GETPROP "ro.boot.slot_suffix")
+    if [ -z "$slot" ]; then
+        abort "- Cannot detect active slot (ro.boot.slot_suffix is empty)."
+    fi
+    src_part="${VENDOR_BOOT_PARTITION}${slot}"
+    if [ ! -e "$src_part" ]; then
+        abort "- Partition not found: $src_part"
+    fi
+
+    ui_print "- Fetching $src_part ..."
+    dd bs=1048576 if="$src_part" of=vendor_boot.img || abort "- Cannot dump $src_part."
+
+    ui_print "- Unpacking vendor_boot$slot ..."
+    "$MAGISKBOOT_BIN" unpack -n vendor_boot.img || abort "- Cannot unpack vendor_boot$slot."
+
+    if [ -f "vendor_ramdisk/recovery.cpio" ]; then
+        target_ram="vendor_ramdisk/recovery.cpio"
+    elif [ -f "vendor_ramdisk_recovery.cpio" ]; then
+        target_ram="vendor_ramdisk_recovery.cpio"
+    elif [ -f "ramdisk.cpio" ]; then
+        target_ram="ramdisk.cpio"
+    else
+        abort "- Cannot find recovery ramdisk fragment inside vendor_boot$slot."
+    fi
+
+    cp -f twrp_vendor_ramdisk "$target_ram" || abort "- Cannot replace $target_ram."
+
+    ui_print "- Repacking ROM vendor_boot$slot ..."
+    "$MAGISKBOOT_BIN" repack vendor_boot.img new_recovery.img || abort "- Cannot repack vendor_boot$slot."
+
+    if [ ! -s "new_recovery.img" ]; then
+        abort "- Repacked vendor_boot image is missing or empty."
+    fi
+
+    part_size=67108864
+    if command -v blockdev >/dev/null 2>&1; then
+        part_size=$(blockdev --getsize64 "$src_part" 2>/dev/null || echo 67108864)
+    fi
+    new_size=$(file_size new_recovery.img)
+    if [ "$new_size" -gt "$part_size" ]; then
+        abort "- Repacked image ($new_size bytes) exceeds $src_part ($part_size bytes)."
+    fi
+
+    for s in _a _b; do
+        part="${VENDOR_BOOT_PARTITION}${s}"
+        if [ ! -e "$part" ]; then
+            ui_print "- Skipping missing partition $part"
+            continue
+        fi
+        ui_print "- Installing TWRP ramdisk to vendor_boot$s ..."
+        if command -v blockdev >/dev/null 2>&1; then
+            blockdev --setrw "$part" >/dev/null 2>&1 || true
+        fi
+        dd if=new_recovery.img of="$part" || abort "- Failed writing $part."
+    done
+
+    sync
+    "$MAGISKBOOT_BIN" cleanup >/dev/null 2>&1 || true
+    rm -f vendor_boot.img new_recovery.img twrp_vendor_ramdisk
+}
+
+main() {
+    ui_print "*************************************"
+    ui_print "***     TWRP 14.1 (Galaga)        ***"
+    ui_print "***  Ramdisk-Only Vendor_Boot     ***"
+    ui_print "*************************************"
+    ui_print " "
+
+    if [ "$BOOTMODE" = "true" ]; then
+        ui_print "- Running on Android (experimental mode)."
+    fi
+
+    [ -n "$ZIPFILE" ] && [ -f "$ZIPFILE" ] || abort "- Installer zip not found: $ZIPFILE"
+
+    check_device
+
+    rm -rf "$EX_DIR"
+    mkdir -p "$EX_DIR" || abort "- Cannot create temp dir $EX_DIR."
+    ui_print "- Extracting installer ..."
+    unzip -o "$ZIPFILE" -d "$EX_DIR" >/dev/null || abort "- Failed to extract installer zip."
+
+    install_vendor_boot_ramdisk
+
+    rm -rf "$EX_DIR"
+    ui_print "- Done. Your ROM modules, DTB, and cmdline were preserved."
+    ui_print "- Reboot to recovery to boot TWRP."
+    exit 0
+}
+
+main

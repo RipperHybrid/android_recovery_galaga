@@ -22,28 +22,17 @@ Unofficial, experimental TWRP 14.1 recovery for the Nothing CMF Phone 2 Pro (`Ga
 
 Download the latest files from [Releases](https://github.com/RipperHybrid/android_recovery_galaga/releases). Your bootloader must be unlocked.
 
-### Installer zip (recommended, stock and custom ROMs)
+### ADB sideload (zip, recommended)
 
-Flash `TWRP-14.1-Unofficial-Galaga-installer.zip` from TWRP or OrangeFox (Install -> Select zip). It replaces only the recovery ramdisk in both `vendor_boot` slots and keeps your ROM's own kernel modules, DTB, and cmdline intact.
-
-> [!NOTE]
-> The installer zip is unsigned and uses Python 3, so LineageOS recovery cannot flash it. Use the PC patcher below if you only have fastboot.
-
-<details>
-<summary>Fastboot on custom ROMs (PC patcher)</summary>
-
-Extract the patcher from `-installer.zip` and patch your own ROM's `vendor_boot.img`:
+Sideload from your **ROM's own recovery** (not from the standalone `.img`). The signed installer zip uses bundled `magiskboot` (no Python required) to replace only the recovery ramdisk inside `vendor_boot` and keeps your ROM's own kernel modules, DTB, and cmdline intact. Works from LineageOS Recovery, TWRP, and OrangeFox.
 
 ```bash
-unzip -p TWRP-14.1-Unofficial-Galaga-installer.zip installer/vendor_boot_swap.py > vendor_boot_swap.py
-unzip -p TWRP-14.1-Unofficial-Galaga-installer.zip installer/recovery.cpio.lz4 > recovery.cpio.lz4
-python3 vendor_boot_swap.py --patch rom_vendor_boot.img recovery.cpio.lz4 patched_vendor_boot.img
-
-adb reboot bootloader
-fastboot flash vendor_boot patched_vendor_boot.img
+adb reboot recovery
+adb sideload TWRP-14.1-Unofficial-Galaga-Universal.zip
 ```
 
-</details>
+> [!NOTE]
+> On release-keys LineageOS Recovery, whole-file signature verification may prompt to install anyway because it only trusts the ROM's own keys.
 
 ### Fastboot (img, stock only)
 
@@ -54,12 +43,12 @@ fastboot reboot recovery
 ```
 
 > [!WARNING]
-> `TWRP-14.1-Unofficial-Galaga-Stock.img` is built on NothingOS `B4.1-261028-1604` and replaces the entire `vendor_boot` partition. Do not flash it on custom ROMs.
+> `TWRP-14.1-Unofficial-Galaga-Stock.img` is built on NothingOS `B4.1-261028-1604` and replaces the entire `vendor_boot` partition. On custom ROMs (such as LineageOS 24), use the `.zip` above to avoid issues like low-brightness screen flickering.
 
 ## Notes
 
 - Keep a backup of your current ROM's `vendor_boot.img` handy in case you need to revert.
-- Reinstall `-installer.zip` after switching ROMs or taking an OTA so TWRP stays on the new slot.
+- Reinstall the `.zip` after switching ROMs or taking an OTA so TWRP stays on the new slot.
 - Only safe slot images are exposed. Firmware and identity partitions are intentionally hidden.
 - Keep `/metadata` on f2fs and never format `/persist` (holds device security keys).
 
@@ -112,6 +101,7 @@ Report recovery bugs with [logs](#logs) to [AshBorn](https://t.me/Ripper_Hybrid)
 ## Credits
 
 - TeamWin Recovery Project
+- Universal installer adapted from OrangeFox Recovery Project (DarthJabba9, Ctapchuk)
 - Nothing for the kernel source and firmware
 - [Nothing Archive](https://github.com/spike0en/nothing_archive) for stock firmware images
 - Maintainer: [**AshBorn**](https://t.me/Ripper_Hybrid)
