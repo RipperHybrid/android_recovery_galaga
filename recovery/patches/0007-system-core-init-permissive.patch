@@ -8,17 +8,33 @@ under enforcing init sepolicy.
 
 Force IsEnforcing() to return false in recovery's /system/bin/init so
 SetupSelinux() switches to permissive before transitioning to u:r:init:s0.
+Remove the now-unused EnforcingStatus enum and StatusFromProperty() helper
+to satisfy -Werror,-Wunused-function.
 Normal Android boots use /system/bin/init from /system and stay enforcing.
 ---
- init/selinux.cpp | 4 ----
- 1 file changed, 4 deletions(-)
+ init/selinux.cpp | 17 +----------------
+ 1 file changed, 1 insertion(+), 16 deletions(-)
 
 diff --git a/init/selinux.cpp b/init/selinux.cpp
 --- a/init/selinux.cpp
 +++ b/init/selinux.cpp
-@@ -105,10 +105,7 @@
- }
+@@ -91,24 +91,8 @@ namespace init {
  
+ namespace {
+ 
+-enum EnforcingStatus { SELINUX_PERMISSIVE, SELINUX_ENFORCING };
+-
+-EnforcingStatus StatusFromProperty() {
+-    std::string value;
+-    if (android::fs_mgr::GetKernelCmdline("androidboot.selinux", &value) && value == "permissive") {
+-        return SELINUX_PERMISSIVE;
+-    }
+-    if (android::fs_mgr::GetBootconfig("androidboot.selinux", &value) && value == "permissive") {
+-        return SELINUX_PERMISSIVE;
+-    }
+-    return SELINUX_ENFORCING;
+-}
+-
  bool IsEnforcing() {
 -    if (ALLOW_PERMISSIVE_SELINUX) {
 -        return StatusFromProperty() == SELINUX_ENFORCING;
