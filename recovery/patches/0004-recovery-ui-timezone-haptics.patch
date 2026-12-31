@@ -21,7 +21,7 @@ diff --git a/data.cpp b/data.cpp
 --- a/data.cpp
 +++ b/data.cpp
 @@ -518,7 +518,10 @@
- 
+
  void DataManager::update_tz_environment_variables(void)
  {
 -	setenv("TZ", GetStrValue(TW_TIME_ZONE_VAR).c_str(), 1);
@@ -31,17 +31,17 @@ diff --git a/data.cpp b/data.cpp
 +	setenv("TZ", time_zone.c_str(), 1);
  	tzset();
  }
- 
+
 @@ -580,9 +583,9 @@
  	mConst.SetValue(TW_VERSION_VAR, TW_VERSION_STR);
- 
+
  #ifndef TW_NO_HAPTICS
 -	mPersist.SetValue("tw_button_vibrate", "80");
 -	mPersist.SetValue("tw_keyboard_vibrate", "40");
 -	mPersist.SetValue("tw_action_vibrate", "160");
-+	mPersist.SetValue("tw_button_vibrate", "20");
-+	mPersist.SetValue("tw_keyboard_vibrate", "10");
-+	mPersist.SetValue("tw_action_vibrate", "40");
++	mPersist.SetValue("tw_button_vibrate", "42");
++	mPersist.SetValue("tw_keyboard_vibrate", "42");
++	mPersist.SetValue("tw_action_vibrate", "45");
  	mConst.SetValue("tw_disable_haptics", "0");
  #else
  	LOGINFO("TW_NO_HAPTICS := true\n");
@@ -99,13 +99,13 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
 +#include <atomic>
  #include <thread>
 -#endif
- 
+
  #ifdef USE_QTI_HAPTICS
  #include <android/hardware/vibrator/1.2/IVibrator.h>
 @@ -61,9 +60,6 @@
  #define VIBRATOR_TIMEOUT_FILE	"/sys/class/timed_output/vibrator/enable"
  #define VIBRATOR_TIME_MS    50
- 
+
 -#define LEDS_HAPTICS_DURATION_FILE	"/sys/class/leds/vibrator/duration"
 -#define LEDS_HAPTICS_ACTIVATE_FILE	"/sys/class/leds/vibrator/activate"
 -
@@ -113,7 +113,7 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
  #define SYN_REPORT          0x00
  #endif
 @@ -147,6 +143,64 @@
- 
+
  #ifndef TW_NO_HAPTICS
  #ifndef TW_HAPTICS_TSPDRV
 +static bool find_leds_haptics(std::string& dir)

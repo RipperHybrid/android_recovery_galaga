@@ -146,6 +146,7 @@ TW_EXTRA_LANGUAGES := false
 TW_EXCLUDE_TZDATA := true
 TW_EXCLUDE_LPDUMP := true
 TW_EXCLUDE_APEX := true
+TW_EXCLUDE_TWRPAPP := true
 TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone7/temp"
 TW_USE_LEGACY_BATTERY_SERVICES := true
 TW_USE_TOOLBOX := true
