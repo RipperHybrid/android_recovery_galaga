@@ -1,0 +1,28 @@
+{
+  "name": "OrangeFox 16.0 (Galaga)",
+  "banner": ".github/resources/banner.png",
+  "footer_label": "Full Changelog",
+  "footer_url": "{release_url}",
+  "release": {
+    "telegram": "photo",
+    "body": "file:CHANGELOG.md",
+    "meta": {
+      "Build Time": "{runtime}"
+    },
+    "buttons": [
+      ["Download={release_url}"],
+      ["Logs={logs_url}", "Repo={repo_url}"]
+    ]
+  },
+  "dev": {
+    "telegram": "document",
+    "body": "- Artifact build completed on `{branch}`.",
+    "meta": {
+      "Branch": "{branch}",
+      "Build Time": "{runtime}"
+    },
+    "buttons": [
+      ["Logs={logs_url}", "Repo={repo_url}"]
+    ]
+  }
+}
