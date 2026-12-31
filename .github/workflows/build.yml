@@ -52,7 +52,9 @@ jobs:
 
     steps:
       - name: Record start time
-        run: echo "BUILD_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+        run: |
+          echo "BUILD_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+          date +%s > /tmp/build_start_ts
 
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
@@ -76,7 +78,7 @@ jobs:
 
       - name: Verify recovery patches before sync
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
           set -eo pipefail
           export GIT_TERMINAL_PROMPT=0
@@ -331,7 +333,7 @@ jobs:
 
       - name: Collect outputs
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
           set -eo pipefail
           mkdir -p artifacts release
@@ -416,6 +418,7 @@ jobs:
             ls -la "$ARTIFACT_DIR"
           fi
 
+
       - name: Upload artifact
         if: env.OUTPUT_MODE == 'artifact'
         uses: actions/upload-artifact@v6
@@ -424,49 +427,64 @@ jobs:
           path: ${{ env.ARTIFACT_DIR }}
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        if: env.OUTPUT_MODE == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eo pipefail
-          if [ "${RELEASE_EXISTS:-false}" = "true" ]; then
-            echo "Removing existing release $RELEASE_TAG"
-            gh release delete "$RELEASE_TAG" --yes
-          fi
-          if [ "${TAG_EXISTS:-false}" = "true" ]; then
-            echo "Removing existing tag $RELEASE_TAG"
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
-          fi
-          echo "Creating release $RELEASE_TAG"
-          gh release create "$RELEASE_TAG" "$RELEASE_IMG" "$RELEASE_ZIP" \
-            --target "$GITHUB_SHA" \
-            --title "$RELEASE_TITLE" \
-            --notes "Unofficial TWRP ${TWRP_VER} build for Nothing CMF Phone 2 Pro (Galaga). Sideload ${INSTALLER_ZIP_NAME} from your ROM's own recovery (LineageOS Recovery, TWRP, or OrangeFox); it uses magiskboot to replace only the recovery ramdisk and keeps the ROM's modules, DTB, and cmdline. ${STOCK_IMG_NAME} is a full stock-based vendor_boot for fastboot; use it only on Stock NothingOS B4.1-261028-1604. Flashing it on a custom ROM overwrites the ROM's modules, DTB, and cmdline."
-
-      - name: Send to Telegram
+      - name: Checkout CI
         if: success()
-        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: RipperHybrid/CI
+          path: ci
+          token: ${{ secrets.GHTOKEN }}
+
+      - name: Publish release and notify
+        if: success()
         env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          MAIN_BUILDS: ${{ secrets.MAIN_BUILDS }}
-          TEST_BUILDS: ${{ secrets.TEST_BUILDS }}
+          TEST_CHAT_ID: ${{ secrets.TEST_BUILDS }}
+          MAIN_CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          CHAT_TARGET: ${{ env.OUTPUT_MODE == 'release' && 'main' || 'test' }}
           BUILD_MODE: ${{ env.OUTPUT_MODE }}
-          TEST_FILES: ${{ env.TEST_FILES }}
-          BRANCH_NAME: ${{ github.ref_name }}
-          REPO_SLUG: ${{ github.repository }}
-          SERVER_URL: ${{ github.server_url }}
-          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 -m pip install --quiet telethon cryptg || python3 -m pip install --quiet telethon
-          python3 .github/script/notify-telegram.py
-
+          set -eo pipefail
+          python3 -m pip install --quiet telethon cryptg >/dev/null 2>&1 || python3 -m pip install --quiet telethon >/dev/null 2>&1 || true
+          VERSION="${GITHUB_SHA::7}"
+          if [ "$BUILD_MODE" = "release" ]; then
+            NOTES="Unofficial TWRP ${TWRP_BRANCH#twrp-} build for Nothing CMF Phone 2 Pro (Galaga). Sideload ${INSTALLER_ZIP_NAME} from your ROM's own recovery (LineageOS Recovery, TWRP, or OrangeFox); it uses magiskboot to replace only the recovery ramdisk and keeps the ROM's modules, DTB, and cmdline. ${STOCK_IMG_NAME} is a full stock-based vendor_boot for fastboot; use it only on Stock NothingOS B4.1-261028-1604. Flashing it on a custom ROM overwrites the ROM's modules, DTB, and cmdline."
+            python3 ci/release.py publish \
+              --source-repo "${GITHUB_REPOSITORY}" \
+              --branch "${GITHUB_REF_NAME}" \
+              --tag release \
+              --tag-name "$RELEASE_TAG" \
+              --title-template "$RELEASE_TITLE" \
+              --version "$VERSION" \
+              --status success \
+              --on-tag-exists "${ON_TAG_EXISTS:-skip}" \
+              --notes "$NOTES" \
+              --assets "$RELEASE_ZIP" \
+              --assets "$RELEASE_IMG" \
+              --zip "$RELEASE_ZIP" \
+              --start-ts-file /tmp/build_start_ts \
+              --run-url "$RUN_URL"
+          else
+            python3 ci/release.py publish \
+              --source-repo "${GITHUB_REPOSITORY}" \
+              --branch "${GITHUB_REF_NAME}" \
+              --tag dev \
+              --title-template "${ARTIFACT_NAME:-TWRP Artifact}" \
+              --version "$VERSION" \
+              --status success \
+              --skip-release \
+              --zip "$TEST_FILES" \
+              --start-ts-file /tmp/build_start_ts \
+              --run-url "$RUN_URL"
+          fi
       - name: Drop existing cache entry
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
           cache_key="ccache-${RUNNER_OS}-twrp-${TWRP_BRANCH}"
           gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${cache_key}&per_page=100" \
